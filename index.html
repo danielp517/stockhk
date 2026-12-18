@@ -453,9 +453,9 @@
 
     const TIMEFRAMES = [
       { id: '1D', label: '1日' },
+      { id: '1M', label: '1月' },
       { id: '6M', label: '半年' },
       { id: '1Y', label: '1年' },
-      { id: '3Y', label: '3年' },
       { id: '5Y', label: '5年' },
       { id: '10Y', label: '10年' }
     ];
@@ -733,7 +733,7 @@
       const key = `${stock.id}_${tf}`;
       if (state.seriesCache[key]) return state.seriesCache[key];
 
-      const counts = { '1D': 48, '6M': 120, '1Y': 220, '3Y': 260, '5Y': 300, '10Y': 360 };
+      const counts = { '1D': 48, '1M': 30, '6M': 120, '1Y': 220, '3Y': 260, '5Y': 300, '10Y': 360 };
       const len = counts[tf] || 200;
       let seed = 0;
       for (const ch of (stock.symbol + tf)) seed += ch.charCodeAt(0) * 17;
