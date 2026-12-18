@@ -116,7 +116,7 @@
           <div class="flex items-center gap-2 flex-wrap">
             <span id="stockMarketBadge" class="text-[11px] px-2.5 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">--</span>
             <span class="text-[11px] px-2.5 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300">自選股標的</span>
-            <span id="dataSourceBadge" class="text-[11px] px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">● 模擬 / 實時混合</span>
+            <span id="dataSourceBadge" class="text-[11px] px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">● 等待實時連線</span>
           </div>
           <div class="flex items-baseline gap-2 flex-wrap">
             <h2 id="stockTitle" class="text-2xl font-bold text-white">--</h2>
@@ -125,6 +125,12 @@
           <div class="flex flex-wrap items-center gap-2 pt-1">
             <button id="refreshQuoteBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">↻ 立即刷新行情</button>
             <button id="toggleAutoSyncBtn" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 transition">● LIVE 自動同步: 開啟 (5s)</button>
+            <select id="channelSelect" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
+              <option value="AUTO">通道：自動優選</option>
+              <option value="TENCENT">通道：騰訊財經</option>
+              <option value="YAHOO">通道：Yahoo 財經</option>
+              <option value="BINANCE">通道：Binance 行情</option>
+            </select>
             <button id="openCalibrateBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">✎ 校準現價</button>
             <button id="openAddModalBtn" class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs text-sky-300 transition">+ 添加自選股</button>
             <span id="lastUpdateText" class="text-[11px] text-slate-500">更新時間: --</span>
@@ -412,12 +418,46 @@
 
   <script>
     // =========================================================
-    // 1. 簡繁轉換工具與常見標的繁體中文映射
+    // 1. 常數與預設資料
     // =========================================================
-    const NAME_EXACT_MAP = {
+    const STORAGE_KEY_WATCHLIST = 'alphapulse_watchlist_v3';
+    const STORAGE_KEY_AUTH = 'alphapulse_auth_v3';
+
+    const MARKET_META = {
+      ALL: { label: '全部', currency: '$' },
+      CRYPTO: { label: '加密貨幣', currency: '$' },
+      CN: { label: 'A股', currency: '¥' },
+      HK: { label: '港股', currency: 'HK$' },
+      US: { label: '美股', currency: '$' },
+      JP: { label: '日股', currency: '¥' },
+      KR: { label: '韓股', currency: '₩' },
+    };
+
+    const TIMEFRAMES = [
+      { key: '1D', label: '1日', days: 30 },
+      { key: '6M', label: '半年', days: 180 },
+      { key: '1Y', label: '1年', days: 250 },
+      { key: '3Y', label: '3年', days: 500 },
+      { key: '5Y', label: '5年', days: 750 },
+      { key: '10Y', label: '10年', days: 1000 },
+    ];
+
+    const DEFAULT_STOCKS = [
+      { id: 'btc-usdt', symbol: 'BTCUSDT', name: 'Bitcoin 比特幣', market: 'CRYPTO', price: 96420.50, changePct: 1.66 },
+      { id: 'hk-0700', symbol: '0700', name: '騰訊控股', market: 'HK', price: 412.60, changePct: 1.24 },
+      { id: 'hk-0883', symbol: '0883', name: '中國海洋石油', market: 'HK', price: 19.38, changePct: 0.94 },
+      { id: 'hk-1919', symbol: '1919', name: '中遠海控', market: 'HK', price: 16.68, changePct: 0.48 },
+      { id: 'cn-601919', symbol: '601919', name: '中遠海控', market: 'CN', price: 17.32, changePct: 0.35 },
+      { id: 'cn-600519', symbol: '600519', name: '貴州茅台', market: 'CN', price: 1528.00, changePct: -0.42 },
+      { id: 'us-nvda', symbol: 'NVDA', name: 'NVIDIA 輝達', market: 'US', price: 138.40, changePct: 2.15 },
+    ];
+
+    // =========================================================
+    // 2. 繁體中文自動轉換與基本面情報補齊
+    // =========================================================
+    const EXACT_TRAD_MAP = {
       '中远海控': '中遠海控',
       '中国海洋石油': '中國海洋石油',
-      '中国海油': '中國海洋石油',
       '贵州茅台': '貴州茅台',
       '腾讯控股': '騰訊控股',
       '阿里巴巴': '阿里巴巴',
@@ -425,198 +465,254 @@
       '比亚迪': '比亞迪',
       '宁德时代': '寧德時代',
       '中国平安': '中國平安',
-      '工商银行': '工商銀行',
-      '建设银行': '建設銀行',
       '中国移动': '中國移動',
+      '汇丰控股': '匯豐控股',
+      '建设银行': '建設銀行',
+      '工商银行': '工商銀行',
+      '招商银行': '招商銀行',
       '小米集团': '小米集團',
+      '网易': '網易',
       '京东集团': '京東集團',
-      '汇丰控股': '滙豐控股',
-      '英伟达': '輝達',
-      '苹果': '蘋果',
-      '特斯拉': '特斯拉',
-      '比特币': '比特幣',
-      '以太坊': '以太坊',
+      '百度集团': '百度集團',
+      '携程集团': '攜程集團',
+      '理想汽车': '理想汽車',
+      '小鹏汽车': '小鵬汽車',
+      '蔚来': '蔚來',
     };
 
     const S2T_MAP = {
-      '远':'遠','国':'國','控':'控','中':'中','海':'海','油':'油','港':'港','股':'股','银':'銀','行':'行',
-      '资':'資','产':'產','业':'業','集':'集','团':'團','创':'創','新':'新','电':'電','气':'氣','煤':'煤',
-      '矿':'礦','铁':'鐵','钢':'鋼','建':'建','设':'設','工':'工','商':'商','农':'農','信':'信','托':'託',
-      '保':'保','险':'險','证':'證','券':'券','基':'基','金':'金','融':'融','华':'華','东':'東','南':'南',
-      '西':'西','北':'北','亚':'亞','太':'太','平':'平','洋':'洋','交':'交','通':'通','运':'運','输':'輸',
-      '航':'航','空':'空','船':'船','舶':'舶','物':'物','流':'流','贸':'貿','易':'易','药':'藥','医':'醫',
-      '生':'生','科':'科','技':'技','网':'網','络':'絡','软':'軟','件':'件','硬':'硬','体':'體','讯':'訊',
-      '飞':'飛','车':'車','汽':'汽','能':'能','源':'源','环':'環','境':'境','光':'光','风':'風','水':'水',
-      '力':'力','发':'發','展':'展','动':'動','际':'際','实':'實','买':'買','卖':'賣','长':'長','城':'城',
-      '腾':'騰','贵':'貴','州':'州','台':'台','宁':'寧','时':'時','代':'代','汇':'滙','丰':'豐','达':'達',
-      '码':'碼','币':'幣','链':'鏈','云':'雲','计':'計','算':'算','数':'數','据':'據','智':'智','慧':'慧',
-      '万':'萬','亿':'億','两':'兩','个':'個','为':'為','与':'與','专':'專','东':'東','广':'廣','门':'門',
-      '开':'開','关':'關','联':'聯','通':'通','进':'進','出':'出','红':'紅','绿':'綠','蓝':'藍','黑':'黑',
-      '线':'線','点':'點','面':'面','图':'圖','表':'表','价':'價','值':'值','涨':'漲','跌':'跌','额':'額',
-      '量':'量','总':'總','单':'單','双':'雙','对':'對','头':'頭','尾':'尾','顶':'頂','底':'底','场':'場'
+      '远': '遠', '国': '國', '海': '海', '控': '控', '中': '中', '腾': '騰', '讯': '訊',
+      '贵': '貴', '台': '台', '车': '車', '东': '東', '网': '網', '易': '易', '团': '團',
+      '发': '發', '电': '電', '银': '銀', '行': '行', '产': '產', '业': '業', '资': '資',
+      '源': '源', '能': '能', '科': '科', '技': '技', '集': '集', '华': '華', '为': '為',
+      '兴': '興', '建': '建', '设': '設', '工': '工', '商': '商', '农': '農', '邮': '郵',
+      '储': '儲', '险': '險', '券': '券', '证': '證', '药': '藥', '医': '醫', '生': '生',
+      '物': '物', '铁': '鐵', '路': '路', '航': '航', '空': '空', '运': '運', '港': '港',
+      '湾': '灣', '岛': '島', '陆': '陸', '龙': '龍', '凤': '鳳', '飞': '飛', '马': '馬',
+      '鸟': '鳥', '鱼': '魚', '云': '雲', '风': '風', '气': '氣', '水': '水', '矿': '礦',
+      '煤': '煤', '油': '油', '钢': '鋼', '铝': '鋁', '铜': '銅', '金': '金', '蓝': '藍',
+      '绿': '綠', '红': '紅', '黄': '黃', '黑': '黑', '白': '白', '万': '萬', '亿': '億',
+      '达': '達', '通': '通', '连': '連', '进': '進', '迁': '遷', '选': '選', '邮': '郵',
+      '长': '長', '门': '門', '开': '開', '关': '關', '问': '問', '间': '間', '闲': '閒',
+      '阳': '陽', '阴': '陰', '阵': '陣', '际': '際', '陆': '陸', '险': '險', '随': '隨',
+      '隐': '隱', '难': '難', '零': '零', '电': '電', '灵': '靈', '头': '頭', '频': '頻',
+      '颗': '顆', '题': '題', '颜': '顏', '额': '額', '风': '風', '飞': '飛', '饰': '飾',
+      '馆': '館', '马': '馬', '验': '驗', '高': '高', '体': '體', '会': '會', '传': '傳',
+      '伤': '傷', '优': '優', '伟': '偉', '价': '價', '众': '眾', '务': '務', '动': '動',
+      '势': '勢', '区': '區', '单': '單', '卖': '賣', '厂': '廠', '历': '曆', '压': '壓',
+      '原': '原', '双': '雙', '变': '變', '吴': '吳', '启': '啟', '周': '周', '响': '響',
+      '哑': '啞', '商': '商', '团': '團', '园': '園', '围': '圍', '图': '圖', '圆': '圓',
+      '圣': '聖', '场': '場', '块': '塊', '基': '基', '增': '增', '声': '聲', '处': '處',
+      '复': '復', '头': '頭', '实': '實', '宝': '寶', '客': '客', '宣': '宣', '宫': '宮',
+      '对': '對', '导': '導', '层': '層', '岁': '歲', '岭': '嶺', '币': '幣', '帅': '帥',
+      '师': '師', '帐': '帳', '带': '帶', '帮': '幫', '广': '廣', '庄': '莊', '庆': '慶',
+      '库': '庫', '应': '應', '庙': '廟', '府': '府', '废': '廢', '开': '開', '异': '異',
+      '张': '張', '强': '強', '归': '歸', '当': '當', '录': '錄', '态': '態', '总': '總',
+      '恒': '恆', '恶': '惡', '爱': '愛', '战': '戰', '户': '戶', '护': '護', '报': '報',
+      '担': '擔', '择': '擇', '持': '持', '据': '據', '损': '損', '换': '換', '操': '操',
+      '支': '支', '收': '收', '政': '政', '敌': '敵', '数': '數', '整': '整', '新': '新',
+      '方': '方', '无': '無', '时': '時', '显': '顯', '晶': '晶', '最': '最', '机': '機',
+      '杀': '殺', '杂': '雜', '权': '權', '来': '來', '杨': '楊', '构': '構', '析': '析',
+      '极': '極', '果': '果', '标': '標', '栈': '棧', '核': '核', '根': '根', '格': '格',
+      '桥': '橋', '梁': '梁', '梦': '夢', '检': '檢', '楼': '樓', '概': '概', '榜': '榜',
+      '欧': '歐', '欢': '歡', '步': '步', '归': '歸', '残': '殘', '汇': '匯', '汉': '漢',
+      '汤': '湯', '没': '沒', '沪': '滬', '波': '波', '泰': '泰', '泽': '澤', '洁': '潔',
+      '洋': '洋', '济': '濟', '流': '流', '测': '測', '润': '潤', '涨': '漲', '液': '液',
+      '深': '深', '混': '混', '清': '清', '温': '溫', '湾': '灣', '湿': '濕', '滚': '滾',
+      '满': '滿', '滥': '濫', '滨': '濱', '滩': '灘', '火': '火', '灯': '燈', '灿': '燦',
+      '灵': '靈', '灾': '災', '点': '點', '炼': '煉', '热': '熱', '烟': '煙', '煤': '煤',
+      '照': '照', '烦': '煩', '燃': '燃', '爱': '愛', '父': '父', '爷': '爺', '版': '版',
+      '牌': '牌', '物': '物', '特': '特', '状': '狀', '独': '獨', '狮': '獅', '率': '率',
+      '环': '環', '现': '現', '理': '理', '电': '電', '界': '界', '留': '留', '疗': '療',
+      '症': '症', '百': '百', '盈': '盈', '益': '益', '监': '監', '盘': '盤', '直': '直',
+      '真': '真', '矿': '礦', '码': '碼', '研': '研', '硕': '碩', '确': '確', '磁': '磁',
+      '离': '離', '种': '種', '积': '積', '称': '稱', '稳': '穩', '竞': '競', '笔': '筆',
+      '筑': '築', '筛': '篩', '筹': '籌', '简': '簡', '算': '算', '管': '管', '精': '精',
+      '系': '系', '红': '紅', '约': '約', '级': '級', '纪': '紀', '纬': '緯', '纯': '純',
+      '纳': '納', '纸': '紙', '纹': '紋', '线': '線', '练': '練', '组': '組', '细': '細',
+      '终': '終', '经': '經', '结': '結', '绕': '繞', '绘': '繪', '给': '給', '络': '絡',
+      '统': '統', '继': '繼', '绩': '績', '绪': '緒', '续': '續', '维': '維', '综': '綜',
+      '绿': '綠', '缓': '緩', '编': '編', '缘': '緣', '缺': '缺', '置': '置', '美': '美',
+      '义': '義', '习': '習', '联': '聯', '聚': '聚', '股': '股', '肥': '肥', '能': '能',
+      '脉': '脈', '脑': '腦', '腾': '騰', '自': '自', '致': '致', '航': '航', '节': '節',
+      '药': '藥', '莱': '萊', '莲': '蓮', '营': '營', '蓝': '藍', '融': '融', '表': '表',
+      '补': '補', '装': '裝', '观': '觀', '规': '規', '视': '視', '览': '覽', '觉': '覺',
+      '角': '角', '解': '解', '计': '計', '订': '訂', '认': '認', '议': '議', '讯': '訊',
+      '记': '記', '设': '設', '访': '訪', '证': '證', '评': '評', '识': '識', '词': '詞',
+      '译': '譯', '试': '試', '诗': '詩', '诚': '誠', '话': '話', '该': '該', '详': '詳',
+      '语': '語', '误': '誤', '说': '說', '请': '請', '读': '讀', '课': '課', '调': '調',
+      '谈': '談', '谋': '謀', '贝': '貝', '负': '負', '财': '財', '责': '責', '贤': '賢',
+      '购': '購', '贯': '貫', '贴': '貼', '贵': '貴', '贷': '貸', '贸': '貿', '费': '費',
+      '贺': '賀', '资': '資', '赏': '賞', '赔': '賠', '赖': '賴', '赛': '賽', '赞': '讚',
+      '赢': '贏', '起': '起', '超': '超', '越': '越', '跃': '躍', '转': '轉', '轮': '輪',
+      '软': '軟', '轻': '輕', '载': '載', '较': '較', '辅': '輔', '辆': '輛', '输': '輸',
+      '辨': '辨', '边': '邊', '达': '達', '迁': '遷', '过': '過', '迈': '邁', '运': '運',
+      '近': '近', '返': '返', '还': '還', '进': '進', '远': '遠', '违': '違', '连': '連',
+      '追': '追', '退': '退', '送': '送', '适': '適', '选': '選', '逊': '遜', '递': '遞',
+      '通': '通', '速': '速', '造': '造', '遇': '遇', '遍': '遍', '道': '道', '遗': '遺',
+      '那': '那', '邦': '邦', '邮': '郵', '部': '部', '都': '都', '配': '配', '酿': '釀',
+      '释': '釋', '里': '裡', '重': '重', '野': '野', '量': '量', '鉴': '鑑', '钟': '鐘',
+      '钢': '鋼', '钥': '鑰', '钱': '錢', '钻': '鑽', '铁': '鐵', '铃': '鈴', '铅': '鉛',
+      '银': '銀', '销': '銷', '锁': '鎖', '错': '錯', '锦': '錦', '键': '鍵', '镇': '鎮',
+      '镜': '鏡', '长': '長', '闪': '閃', '闭': '閉', '问': '問', '闲': '閒', '间': '間',
+      '闷': '悶', '闸': '閘', '闹': '鬧', '闻': '聞', '阁': '閣', '阀': '閥', '阅': '閱',
+      '队': '隊', '阳': '陽', '阴': '陰', '阵': '陣', '阶': '階', '际': '際', '陆': '陸',
+      '陈': '陳', '降': '降', '限': '限', '除': '除', '险': '險', '随': '隨', '隐': '隱',
+      '隔': '隔', '难': '難', '集': '集', '离': '離', '雾': '霧', '露': '露', '霸': '霸',
+      '青': '青', '静': '靜', '非': '非', '面': '面', '顶': '頂', '顺': '順', '须': '須',
+      '预': '預', '领': '領', '颇': '頗', '频': '頻', '题': '題', '额': '額', '风': '風',
+      '飞': '飛', '食': '食', '饮': '飲', '饰': '飾', '馆': '館', '马': '馬', '驻': '駐',
+      '驾': '駕', '验': '驗', '高': '高', '鲁': '魯', '鲜': '鮮', '鸣': '鳴', '麦': '麥',
+      '黄': '黃', '黑': '黑', '默': '默', '齐': '齊', '齿': '齒', '龄': '齡', '龙': '龍',
     };
 
-    function normalizeTraditionalName(rawName) {
-      if (!rawName) return '';
-      const trimmed = String(rawName).trim();
-      if (NAME_EXACT_MAP[trimmed]) return NAME_EXACT_MAP[trimmed];
-      return trimmed.split('').map(ch => S2T_MAP[ch] || ch).join('');
+    function normalizeTraditionalName(name) {
+      if (!name) return '';
+      let str = String(name).trim();
+      if (EXACT_TRAD_MAP[str]) return EXACT_TRAD_MAP[str];
+      let out = '';
+      for (let i = 0; i < str.length; i++) {
+        out += S2T_MAP[str[i]] || str[i];
+      }
+      return out;
     }
 
-    // =========================================================
-    // 2. 常見標的基本面情報資料庫（自動補齊，避免出現 --）
-    // =========================================================
     const FUNDAMENTAL_DB = {
-      'BTCUSDT': {
-        ipoYear: '2009年創世',
-        ipoPrice: '$0.00 (創世區塊)',
-        divYield: '0.00%',
-        divPolicy: '無股息分紅，總量上限 2,100 萬枚減半機制',
-        profile: '比特幣是全球首個去中心化點對點加密資產網絡，具備固定供應上限與高流動性，常作為宏觀流動性與數位價值儲存參考標的。'
-      },
-      '0700': {
-        ipoYear: '2004年港股上市',
-        ipoPrice: 'HK$3.70',
-        divYield: '0.95%',
-        divPolicy: '穩定年度派息並持續回購註銷股份',
-        profile: '騰訊控股為中國領先的互聯網與科技平台，核心業務涵蓋微信生態、遊戲娛樂、金融科技及雲端企業服務。'
-      },
-      '0883': {
-        ipoYear: '2001年港股上市',
-        ipoPrice: 'HK$6.01',
-        divYield: '7.20%',
-        divPolicy: '承諾高派息比率（原則不低於 40%）',
-        profile: '中國海洋石油是中國最大的海上原油及天然氣生產商，受惠於低桶油成本優勢與穩定現金流。'
+      '601919': {
+        ipoYear: '2007 年上交所上市',
+        companyProfile: '中遠海控為全球領先的綜合貨櫃航運及港口營運商，擁有龐大遠洋船隊與全球主要港口佈局，具備強大現金流與週期彈性。',
+        ipoPrice: '¥8.48（參考發行價）',
+        dividendYield: '約 6.5% - 8.2%',
+        dividendPolicy: '重視股東回報，年度現金分紅比例高於 30%',
       },
       '1919': {
-        ipoYear: '2005年港股上市',
-        ipoPrice: 'HK$4.25',
-        divYield: '8.50%',
-        divPolicy: '年度及中期分紅，視航運週期與盈利能力派發',
-        profile: '中遠海控為全球領先的綜合集裝箱航運與碼頭營運商，受全球貿易量、運價指數及紅海局勢影響顯著。'
+        ipoYear: '2005 年港交所上市',
+        companyProfile: '中遠海控（港股）為全球領先的貨櫃航運與碼頭服務龍頭，核心航線覆蓋跨太平洋、亞歐及區域內貿易。',
+        ipoPrice: 'HK$4.25（參考發行價）',
+        dividendYield: '約 7.2% - 9.0%',
+        dividendPolicy: '穩定派息政策，視年度盈利分派中期及末期息',
       },
-      '601919': {
-        ipoYear: '2007年A股上市',
-        ipoPrice: '¥8.48',
-        divYield: '6.80%',
-        divPolicy: '近年維持高現金分紅比例，重視股東回報',
-        profile: '中遠海控（A股）為中國遠洋海運集團旗下核心上市平台，業務覆蓋全球集裝箱航線與港口物流。'
+      '0883': {
+        ipoYear: '2001 年港交所上市',
+        companyProfile: '中國海洋石油為中國最大的海上原油及天然氣生產商，具備低桶油成本優勢與高自由現金流。',
+        ipoPrice: 'HK$6.01（參考發行價，拆股前）',
+        dividendYield: '約 6.8% - 8.5%',
+        dividendPolicy: '全年股息支付率不低於 40%',
+      },
+      '0700': {
+        ipoYear: '2004 年港交所上市',
+        companyProfile: '騰訊控股為中國領先的互聯網科技企業，業務涵蓋社交平台微信／QQ、遊戲、雲端運算、金融科技及廣告服務。',
+        ipoPrice: 'HK$3.70（拆細前參考價）',
+        dividendYield: '約 0.9% - 1.2%',
+        dividendPolicy: '持續派發年度現金股息並配合大規模股份回購',
       },
       '600519': {
-        ipoYear: '2001年A股上市',
-        ipoPrice: '¥31.39',
-        divYield: '2.10%',
-        divPolicy: '長期穩定現金分紅，近年輔以特別分紅',
-        profile: '貴州茅台為中國高端白酒龍頭企業，具備極強品牌護城河、高毛利率與充沛經營現金流。'
+        ipoYear: '2001 年上交所上市',
+        companyProfile: '貴州茅台為中國高端醬香型白酒絕對龍頭，具備極強品牌護城河與高毛利率、高 ROE 特性。',
+        ipoPrice: '¥31.39（參考發行價）',
+        dividendYield: '約 3.2% - 3.8%',
+        dividendPolicy: '常態化高比例現金分紅，兼顧特別分紅回報',
+      },
+      'BTCUSDT': {
+        ipoYear: '2009 年創世區塊',
+        companyProfile: '比特幣（Bitcoin）為全球首個去中心化加密貨幣，總量上限 2,100 萬枚，廣泛被視為數位黃金與抗通脹資產。',
+        ipoPrice: '創世初期無公開發行價',
+        dividendYield: '無派息（資本利得型資產）',
+        dividendPolicy: '每四年區塊獎勵減半，具通縮稀缺機制',
       },
       'NVDA': {
-        ipoYear: '1999年納斯達克上市',
-        ipoPrice: '$12.00 (拆股前)',
-        divYield: '0.03%',
-        divPolicy: '以 AI 研發與股票回購為主，象徵性季度派息',
-        profile: '輝達（NVIDIA）為全球 AI 算力與 GPU 晶片領導廠商，核心受惠於數據中心、生成式 AI 與自動駕駛浪潮。'
-      }
+        ipoYear: '1999 年那斯達克上市',
+        companyProfile: '輝達（NVIDIA）為全球 AI 算力晶片與 GPU 架構領導者，核心產品廣泛應用於數據中心、生成式 AI 與自動駕駛。',
+        ipoPrice: '$12.00（歷經多次拆股）',
+        dividendYield: '約 0.03%',
+        dividendPolicy: '低派息為主，盈餘優先投入研發與回購',
+      },
     };
 
     function ensureStockFundamentalInfo(stock) {
-      const cleanCode = stock.symbol.replace('.HK', '').replace('.SS', '').replace('.SZ', '').toUpperCase();
-      const db = FUNDAMENTAL_DB[cleanCode] || FUNDAMENTAL_DB[stock.symbol.toUpperCase()];
-      if (db) {
-        stock.ipoYear = stock.ipoYear || db.ipoYear;
-        stock.ipoPrice = stock.ipoPrice || db.ipoPrice;
-        stock.dividendYield = stock.dividendYield || db.divYield;
-        stock.dividendPolicy = stock.dividendPolicy || db.divPolicy;
-        stock.companyProfile = stock.companyProfile || db.profile;
+      if (!stock) return;
+      const key = String(stock.symbol || '').toUpperCase().replace('.HK', '').replace('.SS', '').replace('.SZ', '');
+      const preset = FUNDAMENTAL_DB[key] || FUNDAMENTAL_DB[stock.symbol];
+      if (preset) {
+        stock.ipoYear = stock.ipoYear || preset.ipoYear;
+        stock.companyProfile = stock.companyProfile || preset.companyProfile;
+        stock.ipoPrice = stock.ipoPrice || preset.ipoPrice;
+        stock.dividendYield = stock.dividendYield || preset.dividendYield;
+        stock.dividendPolicy = stock.dividendPolicy || preset.dividendPolicy;
         return;
       }
-      const mktLabel = MARKET_META[stock.market]?.label || '全球市場';
-      stock.ipoYear = stock.ipoYear || `${mktLabel} 掛牌標的`;
-      stock.ipoPrice = stock.ipoPrice || '參考歷史發行區間';
-      stock.dividendYield = stock.dividendYield || (stock.market === 'CRYPTO' ? '0.00%' : '2.10% (估計)');
-      stock.dividendPolicy = stock.dividendPolicy || (stock.market === 'CRYPTO' ? '加密資產無傳統股息政策' : '依公司年度盈利與董事會決議派發');
-      stock.companyProfile = stock.companyProfile || `${stock.name}（${stock.symbol}）為 ${mktLabel} 自選監控標的，已自動啟用繁體中文名稱轉換與互動日K走勢分析。`;
+      const mLabel = MARKET_META[stock.market]?.label || stock.market;
+      stock.ipoYear = stock.ipoYear || `${mLabel} 掛牌標的`;
+      stock.companyProfile = stock.companyProfile || `${stock.name}（${stock.symbol}）為 ${mLabel} 市場自選監控標的，目前系統已啟用繁體中文名稱轉換與實時行情追蹤。`;
+      stock.ipoPrice = stock.ipoPrice || '暫無公開發行價資料';
+      stock.dividendYield = stock.dividendYield || '視乎最新年度財報公告';
+      stock.dividendPolicy = stock.dividendPolicy || '請以交易所及公司官方公告為準';
     }
 
     // =========================================================
-    // 3. 系統常數與全域狀態
+    // 3. 全局狀態管理
     // =========================================================
-    const STORAGE_KEY_WATCHLIST = 'alphapulse_watchlist_v3';
-    const STORAGE_KEY_AUTH = 'alphapulse_auth_v3';
-    const STORAGE_KEY_PREFS = 'alphapulse_prefs_v3';
-
-    const MARKET_META = {
-      ALL:    { label: '全部', currency: '' },
-      CRYPTO: { label: '加密貨幣', currency: '$' },
-      CN:     { label: 'A股', currency: '¥' },
-      HK:     { label: '港股', currency: 'HK$' },
-      US:     { label: '美股', currency: '$' },
-      JP:     { label: '日股', currency: '¥' },
-      KR:     { label: '韓股', currency: '₩' },
-    };
-
-    const TIMEFRAMES = [
-      { key: '1D', label: '1日', days: 60 },
-      { key: '6M', label: '半年', days: 120 },
-      { key: '1Y', label: '1年', days: 220 },
-      { key: '3Y', label: '3年', days: 320 },
-      { key: '5Y', label: '5年', days: 420 },
-      { key: '10Y', label: '10年', days: 520 },
-    ];
-
-    const DEFAULT_STOCKS = [
-      { id: 'btc', symbol: 'BTCUSDT', name: '比特幣', market: 'CRYPTO', price: 96420.50, changePct: 1.66 },
-      { id: '0700', symbol: '0700', name: '騰訊控股', market: 'HK', price: 428.60, changePct: 1.24 },
-      { id: '0883', symbol: '0883', name: '中國海洋石油', market: 'HK', price: 18.92, changePct: 0.85 },
-      { id: '1919', symbol: '1919', name: '中遠海控', market: 'HK', price: 16.68, changePct: 0.48 },
-      { id: '601919', symbol: '601919', name: '中遠海控', market: 'CN', price: 17.32, changePct: 0.35 },
-      { id: '600519', symbol: '600519', name: '貴州茅台', market: 'CN', price: 1588.00, changePct: -0.42 },
-      { id: 'nvda', symbol: 'NVDA', name: '輝達', market: 'US', price: 142.85, changePct: 2.38 },
-    ];
-
     const state = {
+      stocks: [],
+      selectedStockId: null,
       marketFilter: 'ALL',
-      selectedStockId: 'btc',
       timeframe: '10Y',
+      channel: 'AUTO',
       autoSync: true,
       costPrices: {},
-      stocks: [],
       seriesCache: {},
-      chartView: { start: 0, count: 140, hoverIdx: -1, isDragging: false, dragStartX: 0, dragStartOffset: 0 },
       editingStockId: null,
+      chartView: {
+        start: 0,
+        count: 110,
+        hoverIdx: 0,
+        isDragging: false,
+        dragStartX: 0,
+        dragStartOffset: 0,
+      },
       auth: {
         currentUserId: null,
         users: [],
         auditLogs: [],
-      }
+      },
     };
 
     // =========================================================
-    // 4. 工具函式：Toast、格式化、K線資料生成
+    // 4. 工具函式：Toast、格式化、localStorage 與安全哈希
     // =========================================================
     let toastTimer = null;
     function showToast(msg, isError = false) {
       const el = document.getElementById('toastBanner');
+      if (!el) return;
       el.textContent = msg;
-      el.className = `fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-xl text-sm shadow-2xl border ${
-        isError ? 'bg-rose-950/95 border-rose-500/50 text-rose-200' : 'bg-slate-900/95 border-sky-500/40 text-sky-200'
+      el.className = `fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-xl text-sm shadow-2xl border ${
+        isError
+          ? 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+          : 'bg-slate-900/95 border-sky-500/40 text-sky-200'
       }`;
       el.classList.remove('hidden');
       clearTimeout(toastTimer);
       toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
     }
 
+    function getSelectedStock() {
+      return state.stocks.find(s => s.id === state.selectedStockId) || state.stocks[0];
+    }
+
     function formatPrice(stock, val) {
-      const cur = MARKET_META[stock.market]?.currency ?? '$';
-      const decimals = val >= 1000 ? 2 : val >= 10 ? 2 : 3;
-      return `${cur}${Number(val).toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals })}`;
+      if (val == null || Number.isNaN(val)) return '--';
+      const cur = MARKET_META[stock.market]?.currency || '$';
+      const digits = val >= 1000 ? 2 : val >= 10 ? 2 : 3;
+      return `${cur}${Number(val).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
     }
 
     function saveWatchlist() {
       try {
-        localStorage.setItem(STORAGE_KEY_WATCHLIST, JSON.stringify(state.stocks));
-        localStorage.setItem(STORAGE_KEY_PREFS, JSON.stringify({
+        localStorage.setItem(STORAGE_KEY_WATCHLIST, JSON.stringify({
+          stocks: state.stocks,
           selectedStockId: state.selectedStockId,
           costPrices: state.costPrices,
+          channel: state.channel,
           timeframe: state.timeframe,
         }));
       } catch (e) {}
@@ -625,93 +721,44 @@
     function loadWatchlist() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY_WATCHLIST);
-        const prefsRaw = localStorage.getItem(STORAGE_KEY_PREFS);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            state.stocks = parsed.map(s => {
-              s.name = normalizeTraditionalName(s.name);
-              ensureStockFundamentalInfo(s);
-              return s;
+          if (Array.isArray(parsed.stocks) && parsed.stocks.length > 0) {
+            state.stocks = parsed.stocks.map(s => {
+              const normalized = { ...s, name: normalizeTraditionalName(s.name) };
+              ensureStockFundamentalInfo(normalized);
+              return normalized;
             });
+            state.selectedStockId = parsed.selectedStockId || state.stocks[0].id;
+            state.costPrices = parsed.costPrices || {};
+            state.channel = parsed.channel || 'AUTO';
+            state.timeframe = parsed.timeframe || '10Y';
+            return;
           }
         }
-        if (prefsRaw) {
-          const p = JSON.parse(prefsRaw);
-          if (p.selectedStockId) state.selectedStockId = p.selectedStockId;
-          if (p.costPrices) state.costPrices = p.costPrices;
-          if (p.timeframe) state.timeframe = p.timeframe;
-        }
       } catch (e) {}
-      if (!state.stocks.length) {
-        state.stocks = DEFAULT_STOCKS.map(s => {
-          const copy = { ...s };
-          ensureStockFundamentalInfo(copy);
-          return copy;
-        });
-      }
-      if (!state.stocks.some(s => s.id === state.selectedStockId)) {
-        state.selectedStockId = state.stocks[0].id;
-      }
+      state.stocks = DEFAULT_STOCKS.map(s => {
+        const copy = { ...s, name: normalizeTraditionalName(s.name) };
+        ensureStockFundamentalInfo(copy);
+        return copy;
+      });
+      state.selectedStockId = state.stocks[0].id;
     }
 
-    function getSelectedStock() {
-      return state.stocks.find(s => s.id === state.selectedStockId) || state.stocks[0];
-    }
-
-    function getOrBuildSeries(stock, tfKey) {
-      const cacheKey = `${stock.id}_${tfKey}`;
-      if (state.seriesCache[cacheKey]) return state.seriesCache[cacheKey];
-
-      const tf = TIMEFRAMES.find(t => t.key === tfKey) || TIMEFRAMES[TIMEFRAMES.length - 1];
-      const count = tf.days;
-      const data = [];
-      let seed = (stock.symbol + tfKey).split('').reduce((a, c) => a + c.charCodeAt(0), 0);
-      const rand = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
-
-      let price = stock.price * (0.65 + rand() * 0.25);
-      const now = new Date();
-      for (let i = count - 1; i >= 0; i--) {
-        const d = new Date(now);
-        d.setDate(d.getDate() - i);
-        const dateStr = d.toISOString().slice(0, 10);
-        const open = price;
-        const drift = (stock.price - open) / Math.max(12, i + 1) * 0.35;
-        const vol = open * (stock.market === 'CRYPTO' ? 0.032 : 0.018);
-        const close = Math.max(open * 0.5, open + drift + (rand() - 0.48) * vol);
-        const high = Math.max(open, close) + rand() * vol * 0.6;
-        const low = Math.min(open, close) - rand() * vol * 0.6;
-        const volume = Math.round((stock.market === 'CRYPTO' ? 12000 : 8000000) * (0.4 + rand() * 1.4));
-        data.push({ date: dateStr, open, high, low, close, volume });
-        price = close;
-      }
-      // 最後一根對齊現價
-      const last = data[data.length - 1];
-      last.close = stock.price;
-      last.high = Math.max(last.high, last.close);
-      last.low = Math.min(last.low, last.close);
-
-      state.seriesCache[cacheKey] = data;
-      return data;
-    }
-
-    // =========================================================
-    // 5. 管理員用戶登入、SHA-256 加鹽密碼哈希與 localStorage 持久化
-    // =========================================================
     async function hashPasswordWithSalt(password, salt) {
-      const text = `${salt}:${password}`;
+      const str = `${salt}:${password}`;
       if (window.crypto && window.crypto.subtle) {
-        const enc = new TextEncoder().encode(text);
-        const buf = await window.crypto.subtle.digest('SHA-256', enc);
-        return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        const buf = new TextEncoder().encode(str);
+        const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
+        return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
       }
-      // 安全降級備援
-      let hash = 0;
-      for (let i = 0; i < text.length; i++) {
-        hash = ((hash << 5) - hash) + text.charCodeAt(i);
-        hash |= 0;
+      // 非 HTTPS 環境安全降級哈希
+      let h = 2166136261;
+      for (let i = 0; i < str.length; i++) {
+        h ^= str.charCodeAt(i);
+        h = Math.imul(h, 16777619);
       }
-      return 'fallback-' + Math.abs(hash).toString(16);
+      return `fb-${(h >>> 0).toString(16).padStart(8, '0')}`;
     }
 
     function saveAuthToStorage() {
@@ -729,9 +776,9 @@
         const raw = localStorage.getItem(STORAGE_KEY_AUTH);
         if (!raw) return false;
         const parsed = JSON.parse(raw);
-        if (parsed && Array.isArray(parsed.users) && parsed.users.length > 0) {
-          state.auth.currentUserId = parsed.currentUserId || null;
+        if (Array.isArray(parsed.users) && parsed.users.length > 0) {
           state.auth.users = parsed.users;
+          state.auth.currentUserId = parsed.currentUserId || null;
           state.auth.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
           return true;
         }
@@ -739,16 +786,15 @@
       return false;
     }
 
+    function getCurrentUser() {
+      return state.auth.users.find(u => u.id === state.auth.currentUserId) || null;
+    }
+
     function appendAuditLog({ actor = '訪客', action = 'SYSTEM', target = '-', status = 'SUCCESS', detail = '' }) {
       const nowStr = new Date().toLocaleString('zh-Hant', { hour12: false });
       state.auth.auditLogs.unshift({
         id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        time: nowStr,
-        actor,
-        action,
-        target,
-        status,
-        detail,
+        time: nowStr, actor, action, target, status, detail,
       });
       if (state.auth.auditLogs.length > 120) {
         state.auth.auditLogs = state.auth.auditLogs.slice(0, 120);
@@ -761,41 +807,341 @@
       if (loadAuthFromStorage()) return;
       if (state.auth.users.length > 0) return;
       const defs = [
-        {
-          id: 'usr-admin-01', username: 'admin', displayName: '系統超級管理員', role: 'SUPER_ADMIN',
-          status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 100, backtestQuota: 200, backtestUsed: 12,
-          lastLogin: '尚未登入', salt: '9f4a2c8e1b7d3056', plainInit: 'AlphaAdmin#2026',
-        },
-        {
-          id: 'usr-analyst-01', username: 'analyst', displayName: '資深量化分析師', role: 'ANALYST',
-          status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 25, backtestQuota: 50, backtestUsed: 4,
-          lastLogin: '尚未登入', salt: '3e8b1d6f9024c7a5', plainInit: 'PulseAnalyst#2026',
-        },
-        {
-          id: 'usr-viewer-01', username: 'guest01', displayName: '研究觀察員', role: 'VIEWER',
-          status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 8, backtestQuota: 10, backtestUsed: 1,
-          lastLogin: '尚未登入', salt: '7c1e5a9342d8b06f', plainInit: 'GuestView#2026',
-        },
+        { id: 'usr-admin-01', username: 'admin', displayName: '系統超級管理員', role: 'SUPER_ADMIN', status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 100, backtestQuota: 200, backtestUsed: 12, lastLogin: '尚未登入', salt: '9f4a2c8e1b7d3056', plainInit: 'AlphaAdmin#2026' },
+        { id: 'usr-analyst-01', username: 'analyst', displayName: '資深量化分析師', role: 'ANALYST', status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 25, backtestQuota: 50, backtestUsed: 4, lastLogin: '尚未登入', salt: '3e8b1d6f9024c7a5', plainInit: 'PulseAnalyst#2026' },
+        { id: 'usr-viewer-01', username: 'guest01', displayName: '研究觀察員', role: 'VIEWER', status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 8, backtestQuota: 10, backtestUsed: 1, lastLogin: '尚未登入', salt: '7c1e5a9342d8b06f', plainInit: 'GuestView#2026' },
       ];
-
       for (const item of defs) {
         const passwordHash = await hashPasswordWithSalt(item.plainInit, item.salt);
         state.auth.users.push({
-          id: item.id, username: item.username, displayName: item.displayName, role: item.role,
-          status: item.status, failedAttempts: item.failedAttempts, watchlistQuota: item.watchlistQuota,
-          backtestQuota: item.backtestQuota, backtestUsed: item.backtestUsed, lastLogin: item.lastLogin,
+          id: item.id, username: item.username, displayName: item.displayName,
+          role: item.role, status: item.status, failedAttempts: item.failedAttempts,
+          watchlistQuota: item.watchlistQuota, backtestQuota: item.backtestQuota,
+          backtestUsed: item.backtestUsed, lastLogin: item.lastLogin,
           salt: item.salt, passwordHash,
         });
       }
       saveAuthToStorage();
-      appendAuditLog({
-        actor: '系統初始化', action: 'AUTH_SEED', target: 'admin / analyst / guest01',
-        status: 'SUCCESS', detail: '已載入多角色帳號並完成 SHA-256 加鹽密碼哈希初始化',
+      appendAuditLog({ actor: '系統初始化', action: 'AUTH_SEED', target: 'admin / analyst / guest01', status: 'SUCCESS', detail: '已載入多角色帳號並完成 SHA-256 加鹽密碼哈希初始化' });
+    }
+
+    // =========================================================
+    // 5. K 線資料生成與互動圖表渲染
+    // =========================================================
+    function getOrBuildSeries(stock, timeframe) {
+      const key = `${stock.id}_${timeframe}`;
+      if (state.seriesCache[key]) return state.seriesCache[key];
+
+      const tf = TIMEFRAMES.find(t => t.key === timeframe) || TIMEFRAMES[5];
+      const count = tf.days;
+      const out = [];
+      let p = stock.price * 0.72;
+      const now = new Date();
+      let seed = 0;
+      for (let i = 0; i < stock.symbol.length; i++) seed += stock.symbol.charCodeAt(i) * (i + 1);
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      };
+
+      for (let i = count - 1; i >= 0; i--) {
+        const d = new Date(now.getTime() - i * 86400000);
+        const dateStr = d.toISOString().slice(0, 10);
+        const drift = (stock.price - p) / Math.max(1, i + 1) * 0.35;
+        const volFactor = stock.market === 'CRYPTO' ? 0.045 : 0.024;
+        const open = p;
+        const close = i === 0 ? stock.price : Math.max(0.01, open + drift + (rand() - 0.49) * open * volFactor);
+        const high = Math.max(open, close) * (1 + rand() * volFactor * 0.65);
+        const low = Math.min(open, close) * (1 - rand() * volFactor * 0.65);
+        const volume = Math.round((rand() * 1.8 + 0.4) * (stock.market === 'CRYPTO' ? 18500 : 1250000));
+        out.push({ date: dateStr, open, high, low, close, volume });
+        p = close;
+      }
+      state.seriesCache[key] = out;
+      return out;
+    }
+
+    function resetChartView() {
+      const full = getOrBuildSeries(getSelectedStock(), state.timeframe);
+      state.chartView.count = Math.min(full.length, 110);
+      state.chartView.start = Math.max(0, full.length - state.chartView.count);
+      state.chartView.hoverIdx = state.chartView.count - 1;
+    }
+
+    function renderPriceChart() {
+      const canvas = document.getElementById('priceChart');
+      if (!canvas) return;
+      const stock = getSelectedStock();
+      const full = getOrBuildSeries(stock, state.timeframe);
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      canvas.width = Math.round(rect.width * dpr);
+      canvas.height = Math.round(rect.height * dpr);
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const W = rect.width;
+      const H = rect.height;
+      const padL = 12, padR = 68, padT = 18, padB = 28;
+      const chartW = W - padL - padR;
+      const priceH = (H - padT - padB) * 0.74;
+      const volTop = padT + priceH + 14;
+      const volH = H - volTop - padB;
+
+      state.chartView.count = Math.max(20, Math.min(full.length, state.chartView.count));
+      state.chartView.start = Math.max(0, Math.min(full.length - state.chartView.count, state.chartView.start));
+      const slice = full.slice(state.chartView.start, state.chartView.start + state.chartView.count);
+
+      let minP = Infinity, maxP = -Infinity, maxV = 1;
+      slice.forEach(d => {
+        if (d.low < minP) minP = d.low;
+        if (d.high > maxP) maxP = d.high;
+        if (d.volume > maxV) maxV = d.volume;
+      });
+      const rangeP = Math.max(0.0001, maxP - minP);
+      minP -= rangeP * 0.06;
+      maxP += rangeP * 0.06;
+      const yPrice = p => padT + (1 - (p - minP) / (maxP - minP)) * priceH;
+
+      // 背景格線
+      ctx.clearRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(51,65,85,0.35)';
+      ctx.lineWidth = 1;
+      ctx.font = '10px monospace';
+      ctx.fillStyle = '#64748b';
+      for (let i = 0; i <= 4; i++) {
+        const y = padT + (priceH / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(W - padR, y);
+        ctx.stroke();
+        const pv = maxP - ((maxP - minP) / 4) * i;
+        ctx.fillText(pv.toFixed(pv >= 100 ? 1 : 2), W - padR + 6, y + 3);
+      }
+
+      // K 線與成交量
+      const step = chartW / Math.max(1, slice.length);
+      const barW = Math.max(2, step * 0.62);
+      slice.forEach((d, idx) => {
+        const cx = padL + idx * step + step / 2;
+        const isUp = d.close >= d.open;
+        const color = isUp ? '#10b981' : '#ef4444';
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+
+        ctx.beginPath();
+        ctx.moveTo(cx, yPrice(d.high));
+        ctx.lineTo(cx, yPrice(d.low));
+        ctx.stroke();
+
+        const yO = yPrice(d.open);
+        const yC = yPrice(d.close);
+        ctx.fillRect(cx - barW / 2, Math.min(yO, yC), barW, Math.max(1.5, Math.abs(yC - yO)));
+
+        const vh = (d.volume / maxV) * volH;
+        ctx.globalAlpha = 0.4;
+        ctx.fillRect(cx - barW / 2, volTop + volH - vh, barW, vh);
+        ctx.globalAlpha = 1;
+      });
+
+      // 游標十字線與 OHLCV 數值更新
+      const hIdx = Math.max(0, Math.min(slice.length - 1, state.chartView.hoverIdx));
+      const hd = slice[hIdx];
+      if (hd) {
+        const prev = slice[hIdx - 1] || hd;
+        const pct = prev.close > 0 ? ((hd.close - prev.close) / prev.close) * 100 : 0;
+        const cx = padL + hIdx * step + step / 2;
+        ctx.strokeStyle = 'rgba(56,189,248,0.55)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(cx, padT);
+        ctx.lineTo(cx, H - padB);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        document.getElementById('ohlcDate').textContent = hd.date;
+        document.getElementById('ohlcOpen').textContent = hd.open.toFixed(2);
+        document.getElementById('ohlcHigh').textContent = hd.high.toFixed(2);
+        document.getElementById('ohlcLow').textContent = hd.low.toFixed(2);
+        document.getElementById('ohlcClose').textContent = hd.close.toFixed(2);
+        const pctEl = document.getElementById('ohlcPct');
+        pctEl.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
+        pctEl.className = pct >= 0 ? 'text-emerald-400' : 'text-rose-400';
+        document.getElementById('ohlcVol').textContent = hd.volume.toLocaleString('en-US');
+      }
+    }
+
+    // =========================================================
+    // 6. UI 渲染函式
+    // =========================================================
+    function renderMarketTabs() {
+      const container = document.getElementById('marketTabs');
+      if (!container) return;
+      container.innerHTML = Object.entries(MARKET_META).map(([key, meta]) => `
+        <button data-market="${key}" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition ${
+          state.marketFilter === key ? 'btn-active' : 'border-transparent text-slate-400 hover:text-white'
+        }">${meta.label}</button>
+      `).join('');
+      container.querySelectorAll('button').forEach(btn => {
+        btn.onclick = () => {
+          state.marketFilter = btn.dataset.market;
+          renderMarketTabs();
+          renderWatchlist();
+        };
       });
     }
 
-    function getCurrentUser() {
-      return state.auth.users.find(u => u.id === state.auth.currentUserId) || null;
+    function renderTimeframeTabs() {
+      const container = document.getElementById('timeframeTabs');
+      if (!container) return;
+      container.innerHTML = TIMEFRAMES.map(tf => `
+        <button data-tf="${tf.key}" class="px-2.5 py-1 rounded-lg font-medium border transition ${
+          state.timeframe === tf.key ? 'btn-active' : 'border-transparent text-slate-400 hover:text-white'
+        }">${tf.label}</button>
+      `).join('');
+      container.querySelectorAll('button').forEach(btn => {
+        btn.onclick = () => {
+          state.timeframe = btn.dataset.tf;
+          saveWatchlist();
+          resetChartView();
+          renderTimeframeTabs();
+          renderPriceChart();
+        };
+      });
+    }
+
+    function updateCostAnalysisDisplay(stock, cost) {
+      const el = document.getElementById('costResultText');
+      if (!el) return;
+      if (!cost || cost <= 0) {
+        el.textContent = '尚未輸入成本價（輸入後自動分析盈虧與操作策略）';
+        el.className = 'text-slate-400';
+        return;
+      }
+      const diff = stock.price - cost;
+      const pct = (diff / cost) * 100;
+      const advice = pct >= 15 ? '建議分批止盈鎖定利潤' : pct <= -8 ? '留意止蝕與風控防守' : '區間震盪，建議續抱觀察';
+      el.textContent = `盈虧: ${diff >= 0 ? '+' : ''}${formatPrice(stock, diff)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%) · ${advice}`;
+      el.className = pct >= 0 ? 'text-emerald-400 font-medium' : 'text-rose-400 font-medium';
+    }
+
+    function renderSelectedStock() {
+      const stock = getSelectedStock();
+      if (!stock) return;
+      ensureStockFundamentalInfo(stock);
+      const isUp = stock.changePct >= 0;
+      const diff = stock.price * (stock.changePct / 100);
+      const full = getOrBuildSeries(stock, state.timeframe);
+      const last = full[full.length - 1] || { open: stock.price, high: stock.price, low: stock.price, volume: 0 };
+      const amp = last.open > 0 ? ((last.high - last.low) / last.open) * 100 : 0;
+
+      document.getElementById('stockMarketBadge').textContent = MARKET_META[stock.market]?.label || stock.market;
+      document.getElementById('stockTitle').textContent = stock.name;
+      document.getElementById('stockSymbolSub').textContent = stock.symbol;
+      document.getElementById('stockPrice').textContent = formatPrice(stock, stock.price);
+      const chgEl = document.getElementById('stockChange');
+      chgEl.textContent = `${isUp ? '+' : ''}${diff.toFixed(2)} (${isUp ? '+' : ''}${stock.changePct.toFixed(2)}%)`;
+      chgEl.className = `text-sm font-mono font-semibold mt-1 ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('stockOrderBook').textContent = `買一 ${(stock.price * 0.9995).toFixed(2)} / 賣一 ${(stock.price * 1.0005).toFixed(2)}`;
+      document.getElementById('statOpenHigh').textContent = `${last.open.toFixed(2)} / ${last.high.toFixed(2)}`;
+      document.getElementById('statLowAmp').textContent = `${last.low.toFixed(2)} / ${amp.toFixed(2)}%`;
+      document.getElementById('statVolume').textContent = last.volume.toLocaleString('en-US');
+      const sigEl = document.getElementById('statSignal');
+      sigEl.textContent = stock.changePct >= 1 ? '強力買入 (82分)' : stock.changePct >= 0 ? '偏多持有 (68分)' : '觀望防守 (48分)';
+      sigEl.className = `text-sm font-semibold mt-1 ${stock.changePct >= 1 ? 'text-emerald-400' : stock.changePct >= 0 ? 'text-sky-400' : 'text-amber-400'}`;
+      document.getElementById('lastUpdateText').textContent = `更新時間: ${new Date().toLocaleTimeString('zh-Hant', { hour12: false })}`;
+
+      // 基本面情報
+      document.getElementById('fundIpoYear').textContent = stock.ipoYear;
+      document.getElementById('fundProfile').textContent = stock.companyProfile;
+      document.getElementById('fundIpoPrice').textContent = stock.ipoPrice;
+      document.getElementById('fundDivYield').textContent = stock.dividendYield;
+      document.getElementById('fundDivPolicy').textContent = stock.dividendPolicy;
+
+      const cost = state.costPrices[stock.id];
+      document.getElementById('costPriceInput').value = cost || '';
+      updateCostAnalysisDisplay(stock, cost);
+    }
+
+    function selectStock(id) {
+      state.selectedStockId = id;
+      saveWatchlist();
+      resetChartView();
+      renderSelectedStock();
+      renderWatchlist();
+      renderPriceChart();
+      fetchLiveQuoteForSelected(false);
+    }
+
+    function renderWatchlist() {
+      const grid = document.getElementById('watchlistGrid');
+      const countEl = document.getElementById('watchlistCount');
+      if (!grid) return;
+      const list = state.marketFilter === 'ALL'
+        ? state.stocks
+        : state.stocks.filter(s => s.market === state.marketFilter);
+      if (countEl) countEl.textContent = `${list.length} 檔標的`;
+
+      grid.innerHTML = list.map(s => {
+        const isSel = s.id === state.selectedStockId;
+        const isUp = s.changePct >= 0;
+        return `
+          <div data-id="${s.id}" class="cursor-pointer rounded-xl p-3.5 border transition ${
+            isSel ? 'bg-sky-500/10 border-sky-500/50' : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
+          }">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-white text-sm">${s.name}</span>
+                  <span class="text-[11px] font-mono text-slate-400">${s.symbol}</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-0.5">${MARKET_META[s.market]?.label || s.market} · 自選監控</div>
+              </div>
+              <div class="flex items-center gap-1">
+                <button data-edit="${s.id}" class="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]" title="編輯">✎</button>
+                <button data-del="${s.id}" class="p-1 rounded bg-rose-950/60 hover:bg-rose-900 text-rose-300 text-[10px]" title="刪除">✕</button>
+              </div>
+            </div>
+            <div class="flex items-baseline justify-between mt-3">
+              <span class="font-mono font-bold text-white">${formatPrice(s, s.price)}</span>
+              <span class="font-mono text-xs font-semibold ${isUp ? 'text-emerald-400' : 'text-rose-400'}">${isUp ? '+' : ''}${s.changePct.toFixed(2)}%</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-id]').forEach(card => {
+        card.onclick = (e) => {
+          if (e.target.closest('button')) return;
+          selectStock(card.dataset.id);
+        };
+      });
+      grid.querySelectorAll('[data-edit]').forEach(btn => {
+        btn.onclick = () => {
+          const s = state.stocks.find(x => x.id === btn.dataset.edit);
+          if (!s) return;
+          state.editingStockId = s.id;
+          document.getElementById('stockModalTitle').textContent = '編輯自選股（自動轉繁體中文）';
+          document.getElementById('modalStockCode').value = s.symbol;
+          document.getElementById('modalStockName').value = s.name;
+          document.getElementById('modalStockMarket').value = s.market;
+          document.getElementById('modalStockPrice').value = s.price;
+          document.getElementById('stockModal').classList.remove('hidden');
+        };
+      });
+      grid.querySelectorAll('[data-del]').forEach(btn => {
+        btn.onclick = () => {
+          if (state.stocks.length <= 1) return showToast('至少保留一檔自選股', true);
+          state.stocks = state.stocks.filter(x => x.id !== btn.dataset.del);
+          if (state.selectedStockId === btn.dataset.del) state.selectedStockId = state.stocks[0].id;
+          saveWatchlist();
+          renderSelectedStock();
+          renderWatchlist();
+          renderPriceChart();
+          showToast('已刪除自選股並更新儲存');
+        };
+      });
     }
 
     function renderAuthHeader() {
@@ -809,7 +1155,8 @@
         document.getElementById('authUserName').textContent = user.displayName;
         document.getElementById('authUserRole').textContent = user.role;
         logoutBtn.classList.remove('hidden');
-        adminBtn.classList.toggle('hidden', user.role !== 'SUPER_ADMIN');
+        if (user.role === 'SUPER_ADMIN') adminBtn.classList.remove('hidden');
+        else adminBtn.classList.add('hidden');
       } else {
         badge.classList.add('hidden');
         badge.classList.remove('flex');
@@ -822,394 +1169,181 @@
       const tbody = document.getElementById('adminUsersTable');
       if (!tbody) return;
       tbody.innerHTML = state.auth.users.map(u => `
-        <tr class="hover:bg-slate-900/50">
-          <td class="px-3 py-2.5">
+        <tr>
+          <td class="px-3 py-2">
             <div class="font-semibold text-white">${u.username}</div>
-            <div class="text-[11px] text-slate-400">${u.displayName}</div>
+            <div class="text-[10px] text-slate-400">${u.displayName}</div>
           </td>
-          <td class="px-3 py-2.5"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px]">${u.role}</span></td>
-          <td class="px-3 py-2.5">
-            <span class="px-2 py-0.5 rounded text-[10px] ${u.status === 'ACTIVE' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}">
-              ${u.status === 'ACTIVE' ? '啟用中' : '已停用'}
-            </span>
-          </td>
-          <td class="px-3 py-2.5 font-mono text-slate-300">${u.watchlistQuota} / ${u.backtestQuota}</td>
-          <td class="px-3 py-2.5 text-slate-400 text-[11px]">${u.lastLogin}</td>
-          <td class="px-3 py-2.5 text-right space-x-1 whitespace-nowrap">
-            <button onclick="toggleUserStatus('${u.id}')" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px]">${u.status === 'ACTIVE' ? '停用' : '啟用'}</button>
-            ${u.username !== 'admin' ? `<button onclick="deleteUser('${u.id}')" class="px-2 py-1 rounded bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-[11px]">刪除</button>` : ''}
+          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px]">${u.role}</span></td>
+          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded text-[10px] ${u.status === 'ACTIVE' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${u.status}</span></td>
+          <td class="px-3 py-2 font-mono text-slate-300">${u.watchlistQuota} / ${u.backtestUsed}/${u.backtestQuota}</td>
+          <td class="px-3 py-2 text-slate-400 text-[11px]">${u.lastLogin}</td>
+          <td class="px-3 py-2 text-right space-x-1">
+            <button data-toggle-usr="${u.id}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px]">${u.status === 'ACTIVE' ? '停用' : '啟用'}</button>
           </td>
         </tr>
       `).join('');
+      tbody.querySelectorAll('[data-toggle-usr]').forEach(btn => {
+        btn.onclick = () => {
+          const u = state.auth.users.find(x => x.id === btn.dataset.toggleUsr);
+          if (!u || u.username === 'admin') return showToast('不可停用預設超級管理員', true);
+          u.status = u.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
+          saveAuthToStorage();
+          appendAuditLog({ actor: getCurrentUser()?.username || 'admin', action: 'USER_STATUS', target: u.username, status: 'SUCCESS', detail: `狀態變更為 ${u.status}` });
+          renderAdminUsersTable();
+        };
+      });
     }
 
     function renderAuditLogs() {
       const box = document.getElementById('auditLogsList');
       if (!box) return;
       if (!state.auth.auditLogs.length) {
-        box.innerHTML = `<div class="p-3 text-slate-500 text-center">暫無審計紀錄</div>`;
+        box.innerHTML = '<div class="px-3 py-4 text-center text-slate-500">暫無審計日誌</div>';
         return;
       }
       box.innerHTML = state.auth.auditLogs.map(log => `
         <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <div>
-            <span class="text-slate-500 font-mono mr-2">${log.time}</span>
-            <span class="font-semibold text-white">${log.actor}</span>
-            <span class="mx-1 text-sky-400">[${log.action}]</span>
-            <span class="text-slate-300">${log.target}</span>
-            <span class="text-slate-400 ml-1">${log.detail}</span>
+            <span class="font-mono text-slate-500 mr-2">${log.time}</span>
+            <span class="text-sky-300 font-semibold">${log.actor}</span>
+            <span class="mx-1 text-slate-500">·</span>
+            <span class="text-white">${log.action}</span>
+            <span class="text-slate-400 ml-1">(${log.target})</span>
           </div>
-          <span class="px-1.5 py-0.5 rounded text-[10px] ${log.status === 'SUCCESS' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}">${log.status}</span>
+          <span class="px-1.5 py-0.5 rounded text-[10px] ${log.status === 'SUCCESS' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${log.status} · ${log.detail}</span>
         </div>
       `).join('');
     }
 
-    window.toggleUserStatus = function(id) {
-      const cur = getCurrentUser();
-      if (!cur || cur.role !== 'SUPER_ADMIN') return showToast('僅超級管理員可操作', true);
-      const u = state.auth.users.find(x => x.id === id);
-      if (!u || u.username === 'admin') return;
-      u.status = u.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
-      saveAuthToStorage();
-      appendAuditLog({ actor: cur.username, action: 'USER_STATUS', target: u.username, status: 'SUCCESS', detail: `狀態改為 ${u.status}` });
-      renderAdminUsersTable();
-    };
-
-    window.deleteUser = function(id) {
-      const cur = getCurrentUser();
-      if (!cur || cur.role !== 'SUPER_ADMIN') return showToast('僅超級管理員可操作', true);
-      const u = state.auth.users.find(x => x.id === id);
-      if (!u || u.username === 'admin') return;
-      state.auth.users = state.auth.users.filter(x => x.id !== id);
-      saveAuthToStorage();
-      appendAuditLog({ actor: cur.username, action: 'USER_DELETE', target: u.username, status: 'SUCCESS', detail: '已刪除用戶帳號' });
-      renderAdminUsersTable();
-    };
-
     // =========================================================
-    // 6. 渲染 UI 與互動式 K 線 + 量能圖
+    // 7. 純真實實時行情連線（自動優選 / 騰訊財經 / Yahoo / Binance）
+    //    已移除本地微幅模擬跳動邏輯
     // =========================================================
-    function renderMarketTabs() {
-      const el = document.getElementById('marketTabs');
-      el.innerHTML = Object.entries(MARKET_META).map(([key, meta]) => `
-        <button data-market="${key}" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition ${
-          state.marketFilter === key ? 'btn-active' : 'border-transparent text-slate-400 hover:text-white'
-        }">${meta.label}</button>
-      `).join('');
-      el.querySelectorAll('button').forEach(btn => {
-        btn.onclick = () => {
-          state.marketFilter = btn.dataset.market;
-          renderMarketTabs();
-          renderWatchlist();
-        };
-      });
+    function setSourceBadge(text, ok = true) {
+      const badge = document.getElementById('dataSourceBadge');
+      if (!badge) return;
+      badge.textContent = text;
+      badge.className = ok
+        ? 'text-[11px] px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400'
+        : 'text-[11px] px-2.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300';
     }
 
-    function renderTimeframeTabs() {
-      const el = document.getElementById('timeframeTabs');
-      el.innerHTML = TIMEFRAMES.map(tf => `
-        <button data-tf="${tf.key}" class="px-2.5 py-1 rounded-lg border transition ${
-          state.timeframe === tf.key ? 'btn-active font-semibold' : 'border-transparent text-slate-400 hover:text-white'
-        }">${tf.label}</button>
-      `).join('');
-      el.querySelectorAll('button').forEach(btn => {
-        btn.onclick = () => {
-          state.timeframe = btn.dataset.tf;
-          state.chartView.hoverIdx = -1;
-          resetChartView();
-          saveWatchlist();
-          renderTimeframeTabs();
-          renderPriceChart();
-        };
-      });
-    }
-
-    function renderSelectedStock() {
-      const stock = getSelectedStock();
-      ensureStockFundamentalInfo(stock);
-      const series = getOrBuildSeries(stock, state.timeframe);
-      const last = series[series.length - 1];
-
-      document.getElementById('stockMarketBadge').textContent = MARKET_META[stock.market]?.label || stock.market;
-      document.getElementById('stockTitle').textContent = normalizeTraditionalName(stock.name);
-      document.getElementById('stockSymbolSub').textContent = stock.symbol;
-      document.getElementById('stockPrice').textContent = formatPrice(stock, stock.price);
-
-      const chgVal = stock.price * (stock.changePct / 100);
-      const isUp = stock.changePct >= 0;
-      const chgEl = document.getElementById('stockChange');
-      chgEl.textContent = `${isUp ? '+' : ''}${chgVal.toFixed(2)} (${isUp ? '+' : ''}${stock.changePct.toFixed(2)}%)`;
-      chgEl.className = `text-sm font-mono font-semibold mt-1 ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
-
-      document.getElementById('stockOrderBook').textContent = `買一 ${formatPrice(stock, stock.price * 0.9995)} / 賣一 ${formatPrice(stock, stock.price * 1.0005)}`;
-      document.getElementById('statOpenHigh').textContent = `${formatPrice(stock, last.open)} / ${formatPrice(stock, last.high)}`;
-      const amp = ((last.high - last.low) / Math.max(0.0001, last.open) * 100).toFixed(2);
-      document.getElementById('statLowAmp').textContent = `${formatPrice(stock, last.low)} / ${amp}%`;
-      document.getElementById('statVolume').textContent = `${last.volume.toLocaleString('en-US')} / 1.18`;
-      document.getElementById('statSignal').textContent = isUp ? '強力買入 (78)' : '逢低觀察 (62)';
-      document.getElementById('statSignal').className = `text-sm font-semibold mt-1 ${isUp ? 'text-emerald-400' : 'text-amber-400'}`;
-
-      // 基本面
-      document.getElementById('fundIpoYear').textContent = stock.ipoYear;
-      document.getElementById('fundProfile').textContent = stock.companyProfile;
-      document.getElementById('fundIpoPrice').textContent = stock.ipoPrice;
-      document.getElementById('fundDivYield').textContent = stock.dividendYield;
-      document.getElementById('fundDivPolicy').textContent = stock.dividendPolicy;
-
-      // 成本價
-      const savedCost = state.costPrices[stock.id];
-      const costInput = document.getElementById('costPriceInput');
-      costInput.value = savedCost ?? '';
-      updateCostAnalysisDisplay(stock, savedCost);
-
-      document.getElementById('lastUpdateText').textContent = `更新時間: ${new Date().toLocaleTimeString('zh-Hant', { hour12: false })}`;
-    }
-
-    function updateCostAnalysisDisplay(stock, cost) {
-      const el = document.getElementById('costResultText');
-      if (!cost || cost <= 0) {
-        el.innerHTML = '尚未輸入成本價（輸入後自動分析盈虧與操作策略）';
-        el.className = 'text-slate-400';
-        return;
+    function applyLiveQuote(stock, price, changePct, sourceLabel) {
+      if (!price || Number.isNaN(price) || price <= 0) return false;
+      stock.price = price;
+      if (typeof changePct === 'number' && !Number.isNaN(changePct)) {
+        stock.changePct = Number(changePct.toFixed(2));
       }
-      const diffPct = ((stock.price - cost) / cost) * 100;
-      const isProfit = diffPct >= 0;
-      el.innerHTML = `浮動盈虧 <b class="${isProfit ? 'text-emerald-400' : 'text-rose-400'}">${isProfit ? '+' : ''}${diffPct.toFixed(2)}%</b> · 建議：${diffPct > 15 ? '可分批鎖定利潤' : diffPct < -8 ? '留意止蝕位並評估基本面' : '續抱觀察均線支撐'}`;
-      el.className = 'text-slate-200';
-    }
-
-    function renderWatchlist() {
-      const grid = document.getElementById('watchlistGrid');
-      const filtered = state.marketFilter === 'ALL'
-        ? state.stocks
-        : state.stocks.filter(s => s.market === state.marketFilter);
-
-      document.getElementById('watchlistCount').textContent = `${filtered.length} 檔標的`;
-      grid.innerHTML = filtered.map(s => {
-        const isSelected = s.id === state.selectedStockId;
-        const isUp = s.changePct >= 0;
-        return `
-          <div onclick="selectStock('${s.id}')" class="cursor-pointer rounded-xl p-4 border transition ${
-            isSelected ? 'bg-sky-500/10 border-sky-500/60' : 'bg-slate-900/60 border-slate-800 hover:border-slate-600'
-          }">
-            <div class="flex items-start justify-between gap-2">
-              <div>
-                <div class="flex items-baseline gap-2">
-                  <span class="font-bold text-white text-sm">${normalizeTraditionalName(s.name)}</span>
-                  <span class="text-[11px] font-mono text-slate-400">${s.symbol}</span>
-                </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">${MARKET_META[s.market]?.label || s.market} · 自選股標的</div>
-              </div>
-              <div class="flex items-center gap-1" onclick="event.stopPropagation()">
-                <button onclick="openEditStockModal('${s.id}')" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs" title="編輯">✎</button>
-                <button onclick="removeStock('${s.id}')" class="p-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 text-xs" title="移除">✕</button>
-              </div>
-            </div>
-            <div class="flex items-baseline justify-between mt-3">
-              <span class="font-mono font-bold text-white text-base">${formatPrice(s, s.price)}</span>
-              <span class="font-mono text-xs font-semibold ${isUp ? 'text-emerald-400' : 'text-rose-400'}">${isUp ? '+' : ''}${s.changePct.toFixed(2)}%</span>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    window.selectStock = function(id) {
-      state.selectedStockId = id;
-      state.chartView.hoverIdx = -1;
-      resetChartView();
+      const cacheKey = `${stock.id}_${state.timeframe}`;
+      if (state.seriesCache[cacheKey]) {
+        const last = state.seriesCache[cacheKey][state.seriesCache[cacheKey].length - 1];
+        last.close = stock.price;
+        last.high = Math.max(last.high, stock.price);
+        last.low = Math.min(last.low, stock.price);
+      }
+      setSourceBadge(`● LIVE · ${sourceLabel}`, true);
       saveWatchlist();
       renderSelectedStock();
       renderWatchlist();
       renderPriceChart();
-    };
-
-    window.removeStock = function(id) {
-      if (state.stocks.length <= 1) return showToast('至少需保留一檔自選股', true);
-      state.stocks = state.stocks.filter(s => s.id !== id);
-      if (state.selectedStockId === id) state.selectedStockId = state.stocks[0].id;
-      saveWatchlist();
-      renderSelectedStock();
-      renderWatchlist();
-      renderPriceChart();
-      showToast('已從自選股移除並保存');
-    };
-
-    window.openEditStockModal = function(id) {
-      const s = state.stocks.find(x => x.id === id);
-      if (!s) return;
-      state.editingStockId = id;
-      document.getElementById('stockModalTitle').textContent = '編輯自選股（自動轉繁體中文）';
-      document.getElementById('modalStockCode').value = s.symbol;
-      document.getElementById('modalStockName').value = normalizeTraditionalName(s.name);
-      document.getElementById('modalStockMarket').value = s.market;
-      document.getElementById('modalStockPrice').value = s.price;
-      document.getElementById('stockModal').classList.remove('hidden');
-    };
-
-    function resetChartView() {
-      const stock = getSelectedStock();
-      const series = getOrBuildSeries(stock, state.timeframe);
-      const visible = Math.min(series.length, 130);
-      state.chartView.count = visible;
-      state.chartView.start = Math.max(0, series.length - visible);
+      return true;
     }
 
-    function updateOhlcBar(stock, bar) {
-      if (!bar) return;
-      const pct = bar.open > 0 ? ((bar.close - bar.open) / bar.open) * 100 : 0;
-      const isUp = bar.close >= bar.open;
-      document.getElementById('ohlcDate').textContent = bar.date;
-      document.getElementById('ohlcOpen').textContent = formatPrice(stock, bar.open);
-      document.getElementById('ohlcHigh').textContent = formatPrice(stock, bar.high);
-      document.getElementById('ohlcLow').textContent = formatPrice(stock, bar.low);
-      const closeEl = document.getElementById('ohlcClose');
-      closeEl.textContent = formatPrice(stock, bar.close);
-      closeEl.className = isUp ? 'text-emerald-400' : 'text-rose-400';
-
-      const pctEl = document.getElementById('ohlcPct');
-      pctEl.textContent = `${isUp ? '+' : ''}${pct.toFixed(2)}%`;
-      pctEl.className = isUp ? 'text-emerald-400' : 'text-rose-400';
-
-      document.getElementById('ohlcVol').textContent = bar.volume.toLocaleString('en-US');
+    async function tryBinanceQuote(stock) {
+      const sym = stock.symbol.toUpperCase().endsWith('USDT')
+        ? stock.symbol.toUpperCase()
+        : `${stock.symbol.toUpperCase()}USDT`;
+      const res = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${sym}`);
+      if (!res.ok) throw new Error('Binance HTTP error');
+      const data = await res.json();
+      const price = parseFloat(data.lastPrice);
+      const pct = parseFloat(data.priceChangePercent);
+      return applyLiveQuote(stock, price, pct, 'Binance 行情');
     }
 
-    function renderPriceChart() {
-      const canvas = document.getElementById('priceChart');
-      if (!canvas) return;
-      const rect = canvas.parentElement.getBoundingClientRect();
-      const dpr = window.devicePixelRatio || 1;
-      canvas.width = rect.width * dpr;
-      canvas.height = rect.height * dpr;
-      const ctx = canvas.getContext('2d');
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-      const W = rect.width;
-      const H = rect.height;
-      const padL = 12, padR = 68, padT = 18, padB = 26;
-      const chartW = W - padL - padR;
-      const totalChartH = H - padT - padB;
-      const priceH = totalChartH * 0.74;
-      const volBaseY = H - padB;
-      const volH = totalChartH * 0.22;
-
-      ctx.clearRect(0, 0, W, H);
-
-      const stock = getSelectedStock();
-      const fullSeries = getOrBuildSeries(stock, state.timeframe);
-      const start = Math.max(0, Math.min(state.chartView.start, fullSeries.length - 10));
-      const count = Math.max(15, Math.min(state.chartView.count, fullSeries.length - start));
-      state.chartView.start = start;
-      state.chartView.count = count;
-
-      const slice = fullSeries.slice(start, start + count);
-      if (!slice.length) return;
-
-      let minP = Infinity, maxP = -Infinity, maxV = 1;
-      slice.forEach(b => {
-        if (b.low < minP) minP = b.low;
-        if (b.high > maxP) maxP = b.high;
-        if (b.volume > maxV) maxV = b.volume;
-      });
-      const rangeP = Math.max(0.0001, (maxP - minP) * 1.12);
-      minP -= (maxP - minP) * 0.06;
-
-      const toY = p => padT + priceH - ((p - minP) / rangeP) * priceH;
-      const stepX = chartW / slice.length;
-      const bodyW = Math.max(2, stepX * 0.65);
-
-      // 網格線與右側價格刻度
-      ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
-      ctx.lineWidth = 1;
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '11px ui-monospace, monospace';
-      for (let i = 0; i <= 4; i++) {
-        const y = padT + (priceH / 4) * i;
-        ctx.beginPath();
-        ctx.moveTo(padL, y);
-        ctx.lineTo(W - padR, y);
-        ctx.stroke();
-        const priceTick = maxP - ((maxP - minP) / 4) * i;
-        ctx.fillText(priceTick.toFixed(priceTick >= 100 ? 1 : 2), W - padR + 6, y + 4);
+    async function tryTencentQuote(stock) {
+      let code = stock.symbol.replace('.HK', '').replace('.SS', '').replace('.SZ', '').toUpperCase();
+      let prefix = '';
+      if (stock.market === 'HK') {
+        prefix = 'hk';
+        code = code.padStart(5, '0');
+      } else if (stock.market === 'CN') {
+        prefix = code.startsWith('6') ? 'sh' : 'sz';
+      } else if (stock.market === 'US') {
+        prefix = 'us';
+      } else {
+        throw new Error('不支援騰訊通道');
       }
-
-      // 分界線
-      ctx.strokeStyle = 'rgba(71, 85, 105, 0.6)';
-      ctx.beginPath();
-      ctx.moveTo(padL, volBaseY - volH - 4);
-      ctx.lineTo(W - padR, volBaseY - volH - 4);
-      ctx.stroke();
-
-      // K線與量能柱
-      slice.forEach((b, i) => {
-        const x = padL + i * stepX + stepX / 2;
-        const isUp = b.close >= b.open;
-        const color = isUp ? '#10b981' : '#ef4444';
-
-        // 量能柱
-        const vh = (b.volume / maxV) * volH;
-        ctx.fillStyle = isUp ? 'rgba(16, 185, 129, 0.42)' : 'rgba(239, 68, 68, 0.42)';
-        ctx.fillRect(x - bodyW / 2, volBaseY - vh, bodyW, vh);
-
-        // 影線
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(x, toY(b.high));
-        ctx.lineTo(x, toY(b.low));
-        ctx.stroke();
-
-        // 實體
-        const yOpen = toY(b.open);
-        const yClose = toY(b.close);
-        const rectY = Math.min(yOpen, yClose);
-        const rectH = Math.max(1.5, Math.abs(yClose - yOpen));
-        ctx.fillStyle = color;
-        ctx.fillRect(x - bodyW / 2, rectY, bodyW, rectH);
-      });
-
-      // 日期標籤（左右端點）
-      ctx.fillStyle = '#64748b';
-      ctx.font = '11px ui-monospace, monospace';
-      ctx.fillText(slice[0].date, padL, H - 7);
-      const lastDate = slice[slice.length - 1].date;
-      ctx.fillText(lastDate, W - padR - ctx.measureText(lastDate).width, H - 7);
-
-      // 十字游標
-      const hi = state.chartView.hoverIdx;
-      const activeBar = (hi >= 0 && hi < slice.length) ? slice[hi] : slice[slice.length - 1];
-      if (hi >= 0 && hi < slice.length) {
-        const hx = padL + hi * stepX + stepX / 2;
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.7)';
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(hx, padT);
-        ctx.lineTo(hx, volBaseY);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      updateOhlcBar(stock, activeBar);
+      const res = await fetch(`https://qt.gtimg.cn/q=${prefix}${code}`);
+      if (!res.ok) throw new Error('Tencent HTTP error');
+      const buf = await res.arrayBuffer();
+      const text = new TextDecoder('gb18030').decode(buf);
+      const match = text.match(/="([^"]+)"/);
+      if (!match) throw new Error('Tencent parse error');
+      const parts = match[1].split('~');
+      const price = parseFloat(parts[3]);
+      const prevClose = parseFloat(parts[4]);
+      const pct = prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0;
+      return applyLiveQuote(stock, price, pct, '騰訊財經');
     }
 
-    // =========================================================
-    // 7. 模擬實時更新與事件綁定
-    // =========================================================
-    function tickLivePrices() {
-      state.stocks.forEach(s => {
-        const delta = (Math.random() - 0.495) * (s.market === 'CRYPTO' ? 0.0025 : 0.0012);
-        s.price = Math.max(0.01, s.price * (1 + delta));
-        s.changePct = Number((s.changePct + delta * 100).toFixed(2));
-        const cacheKey = `${s.id}_${state.timeframe}`;
-        if (state.seriesCache[cacheKey]) {
-          const last = state.seriesCache[cacheKey][state.seriesCache[cacheKey].length - 1];
-          last.close = s.price;
-          last.high = Math.max(last.high, s.price);
-          last.low = Math.min(last.low, s.price);
+    async function tryYahooQuote(stock) {
+      let sym = stock.symbol.toUpperCase();
+      if (stock.market === 'HK' && !sym.endsWith('.HK')) {
+        sym = `${sym.padStart(4, '0')}.HK`;
+      } else if (stock.market === 'CN' && !sym.endsWith('.SS') && !sym.endsWith('.SZ')) {
+        sym = sym.startsWith('6') ? `${sym}.SS` : `${sym}.SZ`;
+      }
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=2d`;
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('Yahoo HTTP error');
+      const json = await res.json();
+      const meta = json?.chart?.result?.[0]?.meta;
+      const price = parseFloat(meta?.regularMarketPrice);
+      const prev = parseFloat(meta?.chartPreviousClose || meta?.previousClose);
+      const pct = prev > 0 ? ((price - prev) / prev) * 100 : 0;
+      return applyLiveQuote(stock, price, pct, 'Yahoo 財經');
+    }
+
+    async function fetchLiveQuoteForSelected(manual = false) {
+      const stock = getSelectedStock();
+      const ch = state.channel || 'AUTO';
+      const loaders = [];
+
+      if (ch === 'BINANCE') {
+        loaders.push(() => tryBinanceQuote(stock));
+      } else if (ch === 'TENCENT') {
+        loaders.push(() => tryTencentQuote(stock));
+      } else if (ch === 'YAHOO') {
+        loaders.push(() => tryYahooQuote(stock));
+      } else {
+        if (stock.market === 'CRYPTO') {
+          loaders.push(() => tryBinanceQuote(stock));
+        } else if (stock.market === 'HK' || stock.market === 'CN') {
+          loaders.push(() => tryTencentQuote(stock));
+          loaders.push(() => tryYahooQuote(stock));
+        } else {
+          loaders.push(() => tryYahooQuote(stock));
+          loaders.push(() => tryTencentQuote(stock));
         }
-      });
-      renderSelectedStock();
-      renderWatchlist();
-      renderPriceChart();
+      }
+
+      for (const fn of loaders) {
+        try {
+          const ok = await fn();
+          if (ok) {
+            if (manual) showToast(`已同步 ${stock.name} 最新實時報價`);
+            return true;
+          }
+        } catch (e) {}
+      }
+
+      setSourceBadge('● 連線受阻（請切換通道或手動校準現價）', false);
+      if (manual) {
+        showToast('真實行情介面連線失敗（可能受 CORS 限制），請切換通道或手動校準現價', true);
+      }
+      return false;
     }
 
     function bindEvents() {
@@ -1246,9 +1380,17 @@
       };
 
       document.getElementById('refreshQuoteBtn').onclick = () => {
-        tickLivePrices();
-        showToast('行情已立即刷新');
+        fetchLiveQuoteForSelected(true);
       };
+
+      const channelSelect = document.getElementById('channelSelect');
+      if (channelSelect) {
+        channelSelect.value = state.channel;
+        channelSelect.onchange = () => {
+          state.channel = channelSelect.value;
+          fetchLiveQuoteForSelected(true);
+        };
+      }
 
       document.getElementById('toggleAutoSyncBtn').onclick = () => {
         state.autoSync = !state.autoSync;
@@ -1549,9 +1691,10 @@
       renderWatchlist();
       renderPriceChart();
       bindEvents();
+      fetchLiveQuoteForSelected(false);
 
       setInterval(() => {
-        if (state.autoSync) tickLivePrices();
+        if (state.autoSync) fetchLiveQuoteForSelected(false);
       }, 5000);
     });
   </script>
