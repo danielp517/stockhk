@@ -1,804 +1,628 @@
 <!DOCTYPE html>
-<html lang="zh-Hant" class="dark">
+<html lang="zh-Hant">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>AlphaPulse AI — 智能股票信號與市場情報終端</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            bg: '#060b14',
-            panel: '#0d1526',
-            panelBorder: '#1e293b',
-            accent: '#00d2ff',
-            up: '#10b981',
-            down: '#ef4444',
-          }
-        }
-      }
-    }
-  </script>
   <style>
-    body {
-      background-color: #060b14;
-      color: #e2e8f0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "Microsoft JhengHei", sans-serif;
+    :root {
+      color-scheme: dark;
     }
-    .glass-card {
-      background: linear-gradient(145deg, rgba(13, 21, 38, 0.96), rgba(9, 14, 26, 0.98));
-      border: 1px solid rgba(51, 65, 85, 0.65);
+    body {
+      background: #070b14;
+      color: #e5edf7;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    }
+    .panel {
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.16);
       border-radius: 1rem;
     }
-    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
-    .custom-scroll::-webkit-scrollbar-track { background: #0d1526; }
-    .custom-scroll::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
-    .btn-active {
-      background: rgba(14, 165, 233, 0.18);
-      border-color: #0ea5e9;
-      color: #38bdf8;
+    .scrollbar-thin::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
     }
-    canvas { touch-action: none; }
+    .scrollbar-thin::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.3);
+      border-radius: 999px;
+    }
   </style>
 </head>
-<body class="min-h-screen antialiased selection:bg-sky-500/30">
+<body class="min-h-screen antialiased">
+  <!-- Toast Banner -->
+  <div id="toastBanner" class="fixed top-4 right-4 z-[70] hidden max-w-sm rounded-xl border border-cyan-500/40 bg-slate-900/95 px-4 py-3 text-sm text-cyan-100 shadow-2xl backdrop-blur"></div>
 
-  <!-- 頂部導航列 -->
-  <header class="sticky top-0 z-30 border-b border-slate-800/80 bg-[#060b14]/90 backdrop-blur-md">
-    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+  <!-- Top Navbar -->
+  <header class="sticky top-0 z-40 border-b border-slate-800/80 bg-slate-950/90 backdrop-blur">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg shadow-sky-500/20">
-          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8m0 0h-5m5 0v5"/>
-          </svg>
+        <div class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 font-black text-white shadow-lg shadow-cyan-500/20">
+          AP
         </div>
         <div>
-          <div class="flex items-center gap-2">
-            <h1 class="text-lg font-bold tracking-tight text-white">AlphaPulse AI</h1>
-            <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">LIVE v3.0</span>
-          </div>
-          <p class="text-[11px] text-slate-400">五維智能決策 · 繁體中文自動轉換 · GitHub Pages 單檔版</p>
+          <h1 class="text-base font-bold tracking-tight text-white">AlphaPulse AI</h1>
+          <p class="text-xs text-slate-400">智能股票信號與市場情報終端 · 純實時連線版</p>
         </div>
       </div>
 
-      <!-- 用戶登入狀態列 -->
-      <div class="flex items-center gap-2 flex-wrap">
-        <div id="authUserBadge" class="hidden items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-800/70 border border-slate-700 text-xs">
-          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-          <span id="authUserName" class="font-semibold text-white"></span>
-          <span id="authUserRole" class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px]"></span>
-        </div>
-        <button id="openAdminBtn" class="hidden px-3 py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-300 text-xs font-medium transition">
-          用戶與審計管理
+      <div class="flex flex-wrap items-center gap-2">
+        <span id="sourceBadge" class="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300">
+          ● 就緒 · 純真實實時通道
+        </span>
+        <span id="currentUserBadge" class="rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs text-slate-300">
+          訪客模式
+        </span>
+        <button id="openAdminBtn" class="hidden rounded-lg border border-purple-500/40 bg-purple-500/10 px-3 py-1.5 text-xs font-medium text-purple-200 hover:bg-purple-500/20">
+          用戶管理
         </button>
-        <button id="openLoginBtn" class="px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-sky-300 text-xs font-medium transition">
+        <button id="openAuthBtn" class="rounded-lg bg-cyan-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500">
           登入 / 改密碼
-        </button>
-        <button id="logoutBtn" class="hidden px-3 py-1.5 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 text-rose-300 text-xs font-medium transition">
-          登出
-        </button>
-      </div>
-    </div>
-
-    <!-- 市場分類與搜尋列 -->
-    <div class="max-w-7xl mx-auto px-4 pb-3 flex flex-wrap items-center justify-between gap-3">
-      <div id="marketTabs" class="flex items-center gap-1 p-1 rounded-xl bg-slate-900/90 border border-slate-800 overflow-x-auto custom-scroll">
-        <!-- JS 生成 -->
-      </div>
-      <div class="flex items-center gap-2 flex-1 max-w-md">
-        <div class="relative flex-1">
-          <input id="searchInput" type="text" placeholder="輸入代碼或名稱 (例: BTC / 0700 / 601919 / NVDA)"
-            class="w-full pl-9 pr-3 py-2 rounded-xl bg-slate-900/90 border border-slate-700/80 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
-          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 100-15 7.5 7.5 0 000 15z"/>
-          </svg>
-        </div>
-        <button id="searchAddBtn" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-sm font-medium transition whitespace-nowrap">
-          查詢 / 加入
         </button>
       </div>
     </div>
   </header>
 
-  <!-- 主內容 -->
-  <main class="max-w-7xl mx-auto px-4 py-5 space-y-5">
-
-    <!-- 頂部通知 Toast -->
-    <div id="toastBanner" class="hidden fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-xl bg-slate-900 border border-sky-500/40 text-sky-200 text-sm shadow-2xl"></div>
-
-    <!-- 當前標的概覽卡片 -->
-    <section class="glass-card p-5 space-y-4">
-      <div class="flex flex-wrap items-start justify-between gap-4">
-        <div class="space-y-2">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span id="stockMarketBadge" class="text-[11px] px-2.5 py-0.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">--</span>
-            <span class="text-[11px] px-2.5 py-0.5 rounded-lg bg-sky-500/15 border border-sky-500/30 text-sky-300">自選股標的</span>
-            <span id="dataSourceBadge" class="text-[11px] px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">● 等待實時連線</span>
-          </div>
-          <div class="flex items-baseline gap-2 flex-wrap">
-            <h2 id="stockTitle" class="text-2xl font-bold text-white">--</h2>
-            <span id="stockSymbolSub" class="text-sm text-slate-400 font-mono">--</span>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 pt-1">
-            <button id="refreshQuoteBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">↻ 立即刷新行情</button>
-            <button id="toggleAutoSyncBtn" class="px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 transition">● LIVE 自動同步: 開啟 (5s)</button>
-            <select id="channelSelect" class="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-sky-500">
-              <option value="AUTO">通道：自動優選</option>
-              <option value="TENCENT">通道：騰訊財經</option>
-              <option value="YAHOO">通道：Yahoo 財經</option>
-              <option value="BINANCE">通道：Binance 行情</option>
-            </select>
-            <button id="openCalibrateBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs text-slate-200 transition">✎ 校準現價</button>
-            <button id="openAddModalBtn" class="px-3 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-xs text-sky-300 transition">+ 添加自選股</button>
-            <span id="lastUpdateText" class="text-[11px] text-slate-500">更新時間: --</span>
-          </div>
-        </div>
-
-        <!-- 現價與漲跌 -->
-        <div class="text-right">
-          <div id="stockPrice" class="text-3xl md:text-4xl font-bold font-mono text-white">$--</div>
-          <div id="stockChange" class="text-sm font-mono font-semibold text-emerald-400 mt-1">-- (--)</div>
-          <div id="stockOrderBook" class="text-[11px] text-slate-400 mt-1 font-mono">買一 -- / 賣一 --</div>
-        </div>
-      </div>
-
-      <!-- 持倉成本分析列 -->
-      <div class="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-800/80 text-xs">
-        <span class="text-slate-400">持倉成本價:</span>
-        <input id="costPriceInput" type="number" step="any" placeholder="輸入成本價..." class="w-36 px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
-        <button id="analyzeCostBtn" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium transition">分析成本</button>
-        <button id="clearCostBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">清除</button>
-        <span id="costResultText" class="text-slate-400">尚未輸入成本價（輸入後自動分析盈虧與操作策略）</span>
-      </div>
-
-      <!-- 四格關鍵指標 -->
-      <div class="grid grid-cols-2 md:grid-cols-4 gap-3 pt-2">
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
-          <div class="text-[11px] text-slate-400">今開 / 最高</div>
-          <div id="statOpenHigh" class="text-sm font-mono font-semibold text-white mt-1">-- / --</div>
-        </div>
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
-          <div class="text-[11px] text-slate-400">最低 / 振幅</div>
-          <div id="statLowAmp" class="text-sm font-mono font-semibold text-white mt-1">-- / --</div>
-        </div>
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
-          <div class="text-[11px] text-slate-400">成交量能 / 量比</div>
-          <div id="statVolume" class="text-sm font-mono font-semibold text-sky-400 mt-1">--</div>
-        </div>
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3">
-          <div class="text-[11px] text-slate-400">綜合訊號 / 評分</div>
-          <div id="statSignal" class="text-sm font-semibold text-amber-400 mt-1">--</div>
-        </div>
+  <main class="mx-auto max-w-7xl space-y-4 px-4 py-5">
+    <!-- Market Tabs & Search Bar -->
+    <section class="flex flex-wrap items-center justify-between gap-3">
+      <div id="marketTabs" class="flex flex-wrap gap-1.5"></div>
+      <div class="flex w-full max-w-md items-center gap-2">
+        <input id="searchInput" type="text" placeholder="輸入代碼或名稱 (例: BTC / 0700 / 601919 / 002555 / NVDA)" class="w-full rounded-xl border border-slate-700 bg-slate-900/90 px-3.5 py-2 text-sm text-white placeholder-slate-500 outline-none focus:border-cyan-500" />
+        <button id="searchAddBtn" class="shrink-0 rounded-xl bg-cyan-600 px-4 py-2 text-sm font-semibold text-white hover:bg-cyan-500">
+          查詢 / 加入
+        </button>
       </div>
     </section>
 
-    <!-- 互動 K 線與量能圖 -->
-    <section class="glass-card p-5 space-y-3">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div class="flex items-center gap-2">
-            <h3 class="text-base font-bold text-white">互動走勢與量能圖</h3>
-            <span class="text-[11px] px-2 py-0.5 rounded bg-sky-500/15 border border-sky-500/30 text-sky-300">歷史相似度 91.2%</span>
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 gap-4 lg:grid-cols-12">
+      <!-- Left Main Area -->
+      <div class="space-y-4 lg:col-span-8">
+        <!-- Selected Stock Hero Card -->
+        <section class="panel p-5">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <h2 id="stockTitle" class="text-2xl font-bold text-white">--</h2>
+                <span id="stockSymbol" class="rounded-md bg-slate-800 px-2 py-0.5 text-xs font-mono text-slate-300">--</span>
+                <span id="stockMarketBadge" class="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-xs text-cyan-300">--</span>
+              </div>
+              <div class="mt-3 flex flex-wrap items-center gap-2">
+                <button id="refreshLiveBtn" class="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700">
+                  ↻ 立即刷新行情
+                </button>
+                <button id="toggleAutoSyncBtn" class="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-1.5 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20">
+                  ● 自動同步: 開啟
+                </button>
+                <select id="syncIntervalSelect" class="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-200 outline-none">
+                  <option value="5">5 秒</option>
+                  <option value="10">10 秒</option>
+                  <option value="30">30 秒</option>
+                  <option value="60">60 秒</option>
+                </select>
+                <button id="openCalBtn" class="rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/20">
+                  ✎ 校準現價
+                </button>
+                <select id="channelSelect" class="rounded-lg border border-cyan-500/40 bg-slate-900 px-2.5 py-1.5 text-xs text-cyan-200 outline-none">
+                  <option value="auto">通道：自動優選</option>
+                  <option value="tencent">通道：騰訊財經 (GB18030)</option>
+                  <option value="yahoo">通道：Yahoo 財經</option>
+                  <option value="binance">通道：Binance 行情</option>
+                </select>
+              </div>
+              <p id="lastUpdatedText" class="mt-2 text-xs text-slate-400">更新時間：--</p>
+            </div>
+
+            <div class="text-right">
+              <div id="stockPrice" class="text-3xl font-black tracking-tight text-white">--</div>
+              <div id="stockChange" class="mt-1 text-sm font-semibold text-slate-400">-- (--)</div>
+              <div id="stockBidAsk" class="mt-1 text-xs text-slate-400">買一 -- / 賣一 --</div>
+            </div>
           </div>
-          <p class="text-[11px] text-slate-400 mt-0.5">支援滑鼠滾輪／按鈕放大縮小、左右拖曳平移，移動游標即時查看當日開、高、低、收、升跌%及成交量</p>
-        </div>
 
-        <div class="flex items-center gap-2 flex-wrap">
-          <div class="flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800">
-            <button id="zoomInBtn" class="px-2.5 py-1 rounded-lg hover:bg-slate-800 text-slate-200 text-sm font-bold" title="放大">＋</button>
-            <button id="zoomOutBtn" class="px-2.5 py-1 rounded-lg hover:bg-slate-800 text-slate-200 text-sm font-bold" title="縮小">－</button>
-            <button id="zoomResetBtn" class="px-2.5 py-1 rounded-lg hover:bg-slate-800 text-sky-400 text-xs font-medium">重設</button>
+          <!-- Inline Price Calibration Box -->
+          <div id="calBox" class="mt-4 hidden flex-wrap items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3">
+            <span class="text-xs text-amber-200">手動校準現價：</span>
+            <input id="calPriceInput" type="number" step="any" placeholder="輸入最新成交價" class="w-40 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white outline-none focus:border-amber-400" />
+            <button id="confirmCalBtn" class="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-500">確認套用</button>
+            <button id="cancelCalBtn" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">取消</button>
           </div>
-          <div id="timeframeTabs" class="flex items-center gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800 text-xs">
-            <!-- JS 生成 -->
+
+          <!-- Cost Basis Row -->
+          <div class="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-800/80 pt-4">
+            <span class="text-xs text-slate-400">持倉成本價：</span>
+            <input id="costInput" type="number" step="any" placeholder="輸入成本價..." class="w-36 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs text-white outline-none focus:border-cyan-500" />
+            <button id="applyCostBtn" class="rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-cyan-500">分析成本</button>
+            <button id="clearCostBtn" class="rounded-lg border border-slate-700 px-3 py-1.5 text-xs text-slate-300 hover:bg-slate-800">清除</button>
+            <span id="costResultText" class="text-xs text-slate-400">尚未輸入成本價（輸入後自動分析盈虧與操作策略）</span>
           </div>
-        </div>
+
+          <!-- Key Stats Grid -->
+          <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div class="text-xs text-slate-400">今開 / 最高</div>
+              <div id="statOpenHigh" class="mt-1 text-sm font-semibold text-white">-- / --</div>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div class="text-xs text-slate-400">最低 / 振幅</div>
+              <div id="statLowAmp" class="mt-1 text-sm font-semibold text-white">-- / --</div>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div class="text-xs text-slate-400">成交量能 / 量比</div>
+              <div id="statVol" class="mt-1 text-sm font-semibold text-cyan-300">--</div>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div class="text-xs text-slate-400">綜合訊號 / 評分</div>
+              <div id="statSignal" class="mt-1 text-sm font-semibold text-amber-300">--</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Interactive Chart Card -->
+        <section class="panel p-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <h3 class="text-base font-bold text-white">互動走勢與量能圖 + 歷史類比未來半年推演</h3>
+                <span id="similarityBadge" class="rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-0.5 text-xs font-medium text-cyan-300">歷史相似度 91.2%</span>
+              </div>
+              <p class="mt-0.5 text-xs text-slate-400">支援滑鼠滾輪／按鈕放大縮小、左右拖曳平移，移動游標即時查看當日開、高、低、收、升跌%及成交量</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 p-1">
+                <button id="zoomInBtn" class="rounded px-2 py-1 text-xs font-bold text-slate-200 hover:bg-slate-800">+</button>
+                <button id="zoomOutBtn" class="rounded px-2 py-1 text-xs font-bold text-slate-200 hover:bg-slate-800">−</button>
+                <button id="zoomResetBtn" class="rounded px-2 py-1 text-xs text-cyan-300 hover:bg-slate-800">重設</button>
+              </div>
+              <div id="timeframeTabs" class="flex flex-wrap gap-1 rounded-lg border border-slate-700 bg-slate-900 p-1"></div>
+            </div>
+          </div>
+
+          <div id="crosshairBar" class="mt-3 rounded-lg border border-slate-800 bg-slate-950/70 px-3 py-1.5 font-mono text-xs text-slate-300">
+            移動滑鼠至圖表上檢視當日 OHLC、升跌% 與成交量
+          </div>
+
+          <div class="relative mt-2 h-80 w-full select-none overflow-hidden rounded-xl border border-slate-800 bg-slate-950/80">
+            <canvas id="priceChart" class="h-full w-full cursor-crosshair"></canvas>
+          </div>
+        </section>
+
+        <!-- Company Fundamentals & Dividend Card -->
+        <section class="panel p-5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-white">🏢 公司基本面、上市發行價與分紅紀錄</h3>
+            <span class="rounded-md bg-slate-800 px-2.5 py-1 text-xs text-slate-300">上市資訊</span>
+          </div>
+          <p id="companyProfileText" class="mt-3 text-sm leading-relaxed text-slate-300">--</p>
+          <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div class="text-xs text-slate-400">上市時發行股價 (參考)</div>
+              <div id="ipoPriceText" class="mt-1 text-sm font-semibold text-white">--</div>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div class="text-xs text-slate-400">參考股息率 / 分紅比例</div>
+              <div id="dividendYieldText" class="mt-1 text-sm font-semibold text-emerald-300">--</div>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <div class="text-xs text-slate-400">最新年度派息 / 政策</div>
+              <div id="dividendPolicyText" class="mt-1 text-sm font-semibold text-white">--</div>
+            </div>
+          </div>
+        </section>
       </div>
 
-      <!-- OHLCV + 當日升跌% 資訊列 -->
-      <div id="ohlcBar" class="flex flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 rounded-xl bg-slate-900/80 border border-slate-800 text-xs font-mono text-slate-300">
-        <span id="ohlcDate" class="text-sky-400 font-semibold">--</span>
-        <span>開 <b id="ohlcOpen" class="text-white">--</b></span>
-        <span>高 <b id="ohlcHigh" class="text-white">--</b></span>
-        <span>低 <b id="ohlcLow" class="text-white">--</b></span>
-        <span>收 <b id="ohlcClose" class="text-white">--</b></span>
-        <span>升跌 <b id="ohlcPct" class="text-emerald-400">--</b></span>
-        <span>量 <b id="ohlcVol" class="text-slate-200">--</b></span>
-      </div>
+      <!-- Right Sidebar -->
+      <aside class="space-y-4 lg:col-span-4">
+        <!-- AI Decision Panel -->
+        <section class="panel p-5">
+          <h3 class="text-sm font-bold text-white">AI 綜合決策與目標區間</h3>
+          <div class="mt-3 flex items-center justify-between">
+            <div>
+              <div id="decisionLabel" class="text-xl font-black text-emerald-300">--</div>
+              <div id="decisionDesc" class="mt-1 text-xs text-slate-400">綜合技術面與資金動能評估</div>
+            </div>
+            <div class="flex h-16 w-16 items-center justify-center rounded-2xl border border-emerald-500/40 bg-emerald-500/10 text-2xl font-black text-emerald-300">
+              <span id="decisionScore">--</span>
+            </div>
+          </div>
+          <div class="mt-4 grid grid-cols-3 gap-2 text-center">
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
+              <div class="text-[11px] text-slate-400">建議買入</div>
+              <div id="priceBuy" class="mt-1 text-xs font-bold text-emerald-300">--</div>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
+              <div class="text-[11px] text-slate-400">目標賣出</div>
+              <div id="priceSell" class="mt-1 text-xs font-bold text-cyan-300">--</div>
+            </div>
+            <div class="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
+              <div class="text-[11px] text-slate-400">風控止蝕</div>
+              <div id="priceStop" class="mt-1 text-xs font-bold text-rose-300">--</div>
+            </div>
+          </div>
+        </section>
 
-      <div class="relative w-full h-[380px] rounded-xl bg-[#070d18] border border-slate-800 overflow-hidden">
-        <canvas id="priceChart" class="w-full h-full cursor-crosshair"></canvas>
-      </div>
-    </section>
-
-    <!-- 公司基本面、上市發行價與分紅紀錄 -->
-    <section class="glass-card p-5 space-y-4">
-      <div class="flex items-center justify-between gap-2">
-        <h3 class="text-base font-bold text-white flex items-center gap-2">
-          <span>🏢</span> 公司基本面、上市發行價與分紅紀錄
-        </h3>
-        <span id="fundIpoYear" class="text-[11px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">上市資訊</span>
-      </div>
-      <p id="fundProfile" class="text-sm text-slate-300 leading-relaxed">--</p>
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3.5">
-          <div class="text-[11px] text-slate-400">上市時發行股價（參考）</div>
-          <div id="fundIpoPrice" class="text-sm font-semibold text-white mt-1">--</div>
-        </div>
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3.5">
-          <div class="text-[11px] text-slate-400">參考股息率 / 分紅比例</div>
-          <div id="fundDivYield" class="text-sm font-semibold text-emerald-400 mt-1">--</div>
-        </div>
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-3.5">
-          <div class="text-[11px] text-slate-400">最新年度派息 / 政策</div>
-          <div id="fundDivPolicy" class="text-sm font-semibold text-slate-200 mt-1">--</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 自選股清單 -->
-    <section class="glass-card p-5 space-y-3">
-      <div class="flex items-center justify-between gap-2">
-        <h3 class="text-base font-bold text-white">自選股監控清單（自動保存 · 繁體中文）</h3>
-        <span id="watchlistCount" class="text-xs text-slate-400">0 檔標的</span>
-      </div>
-      <div id="watchlistGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        <!-- JS 生成 -->
-      </div>
-    </section>
+        <!-- Watchlist Panel -->
+        <section class="panel p-5">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">自選股監控清單 (自動保存 · 繁體中文)</h3>
+            <span id="watchlistCount" class="text-xs text-slate-400">0 檔</span>
+          </div>
+          <div id="watchlistContainer" class="scrollbar-thin mt-3 max-h-[520px] space-y-2.5 overflow-y-auto pr-1"></div>
+        </section>
+      </aside>
+    </div>
   </main>
 
-  <!-- 校準現價彈窗 -->
-  <div id="calibrateModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card w-full max-w-sm p-5 space-y-4">
-      <h3 class="text-base font-bold text-white">校準當前標的現價</h3>
-      <p class="text-xs text-slate-400">若即時報價介面受網路或 CORS 影響，可手動校準現價並即時同步更新圖表。</p>
-      <input id="calibrateInput" type="number" step="any" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white focus:outline-none focus:border-sky-500" />
-      <div class="flex justify-end gap-2">
-        <button id="cancelCalibrateBtn" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs">取消</button>
-        <button id="confirmCalibrateBtn" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium">確認校準</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 添加 / 編輯自選股彈窗 -->
-  <div id="stockModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card w-full max-w-md p-5 space-y-4">
-      <h3 id="stockModalTitle" class="text-base font-bold text-white">添加自選股（自動轉繁體中文）</h3>
-      <div class="space-y-3 text-xs">
-        <div>
-          <label class="block text-slate-400 mb-1">股票代碼（例如 0700、601919、NVDA、BTC）</label>
-          <input id="modalStockCode" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-        </div>
-        <div>
-          <label class="block text-slate-400 mb-1">股票名稱（輸入簡體會自動轉為繁體中文）</label>
-          <input id="modalStockName" type="text" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-slate-400 mb-1">市場</label>
-            <select id="modalStockMarket" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white">
-              <option value="CRYPTO">加密貨幣</option>
-              <option value="CN">A股</option>
-              <option value="HK" selected>港股</option>
-              <option value="US">美股</option>
-              <option value="JP">日股</option>
-              <option value="KR">韓股</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-slate-400 mb-1">初始參考價</label>
-            <input id="modalStockPrice" type="number" step="any" placeholder="例如 16.80" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
-          </div>
-        </div>
-      </div>
-      <div class="flex justify-end gap-2">
-        <button id="cancelStockModalBtn" class="px-4 py-2 rounded-xl bg-slate-800 text-slate-300 text-xs">取消</button>
-        <button id="saveStockModalBtn" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-medium">保存</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 登入與更改密碼彈窗 -->
-  <div id="loginModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card w-full max-w-md p-5 space-y-4">
+  <!-- Auth / Change Password Modal -->
+  <div id="authModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div class="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-bold text-white">帳號登入與密碼管理</h3>
-        <button id="closeLoginModalBtn" class="text-slate-400 hover:text-white text-sm">✕</button>
+        <h3 class="text-lg font-bold text-white">帳號登入與密碼管理</h3>
+        <button id="closeAuthBtn" class="text-slate-400 hover:text-white">✕</button>
       </div>
 
-      <div class="flex gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800 text-xs">
-        <button id="tabLoginBtn" class="flex-1 py-1.5 rounded-lg btn-active font-medium">帳號登入</button>
-        <button id="tabChangePwdBtn" class="flex-1 py-1.5 rounded-lg text-slate-400 font-medium">更改密碼</button>
+      <div class="mt-4 grid grid-cols-2 gap-1 rounded-xl bg-slate-950 p-1">
+        <button id="tabLoginBtn" class="rounded-lg bg-slate-800 py-2 text-xs font-semibold text-white">帳號登入</button>
+        <button id="tabChgPwdBtn" class="rounded-lg py-2 text-xs font-semibold text-slate-400 hover:text-white">更改密碼</button>
       </div>
 
-      <!-- 登入表單 -->
-      <div id="loginFormPane" class="space-y-3 text-xs">
+      <!-- Login Form -->
+      <div id="loginFormWrap" class="mt-4 space-y-3">
         <div>
-          <label class="block text-slate-400 mb-1">帳號</label>
-          <input id="loginUsername" type="text" placeholder="admin / analyst / guest01" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+          <label class="text-xs text-slate-400">帳號</label>
+          <input id="loginUsername" type="text" placeholder="admin / analyst / guest01" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-cyan-500" />
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">密碼</label>
-          <input id="loginPassword" type="password" placeholder="輸入密碼" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+          <label class="text-xs text-slate-400">密碼</label>
+          <input id="loginPassword" type="password" placeholder="輸入密碼" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-cyan-500" />
         </div>
-        <p class="text-[11px] text-slate-400 leading-relaxed">
-          預設管理員：<code class="text-sky-300">admin</code> / <code class="text-sky-300">AlphaAdmin#2026</code><br/>
-          更改密碼後會永久保存於本瀏覽器 <code class="text-emerald-300">localStorage</code>。
-        </p>
-        <button id="submitLoginBtn" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold transition">登入系統</button>
+        <div id="loginFeedback" class="hidden rounded-lg border px-3 py-2 text-xs"></div>
+        <button id="submitLoginBtn" class="w-full rounded-xl bg-cyan-600 py-2.5 text-sm font-semibold text-white hover:bg-cyan-500">登入系統</button>
+        <p class="text-[11px] text-slate-500">預設：admin / AlphaAdmin#2026、analyst / PulseAnalyst#2026</p>
       </div>
 
-      <!-- 更改密碼表單 -->
-      <div id="changePwdPane" class="hidden space-y-3 text-xs">
+      <!-- Change Password Form -->
+      <div id="chgPwdFormWrap" class="mt-4 hidden space-y-3">
         <div>
-          <label class="block text-slate-400 mb-1">帳號（留空代表目前登入帳號）</label>
-          <input id="chgPwdUser" type="text" placeholder="例: admin" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+          <label class="text-xs text-slate-400">帳號（留空代表目前登入帳號）</label>
+          <input id="chgPwdUsername" type="text" placeholder="admin" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500" />
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">目前密碼</label>
-          <input id="chgPwdOld" type="password" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+          <label class="text-xs text-slate-400">目前密碼</label>
+          <input id="chgPwdOld" type="password" placeholder="輸入目前密碼" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500" />
         </div>
         <div>
-          <label class="block text-slate-400 mb-1">新密碼（至少 6 碼）</label>
-          <input id="chgPwdNew" type="password" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white" />
+          <label class="text-xs text-slate-400">新密碼（至少 6 碼）</label>
+          <input id="chgPwdNew" type="password" placeholder="輸入新密碼" class="mt-1 w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white outline-none focus:border-emerald-500" />
         </div>
-        <div id="chgPwdFeedback" class="hidden px-3 py-2 rounded-lg text-[11px] font-medium border"></div>
-        <button id="submitChgPwdBtn" type="button" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition">確認更改密碼（SHA-256 加鹽儲存）</button>
+        <div id="chgPwdFeedback" class="hidden rounded-lg border px-3 py-2 text-xs"></div>
+        <button id="submitChgPwdBtn" class="w-full rounded-xl bg-emerald-600 py-2.5 text-sm font-semibold text-white hover:bg-emerald-500">
+          確認更改密碼（SHA-256 加鹽儲存）
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- 管理員用戶與審計管理彈窗 -->
-  <div id="adminModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="glass-card w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden">
-      <div class="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-        <div>
-          <h3 class="text-base font-bold text-white">管理員用戶管理與登錄審計中心</h3>
-          <p class="text-[11px] text-slate-400">多角色權限控制 · SHA-256 加鹽密碼哈希 · 配額管理 · localStorage 持久化</p>
-        </div>
-        <button id="closeAdminModalBtn" class="text-slate-400 hover:text-white text-lg">✕</button>
+  <!-- Admin User & Audit Modal -->
+  <div id="adminModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
+    <div class="max-h-[85vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 p-6 shadow-2xl scrollbar-thin">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">用戶權限管理與審計日誌</h3>
+        <button id="closeAdminBtn" class="text-slate-400 hover:text-white">✕</button>
       </div>
-
-      <div class="p-5 overflow-y-auto custom-scroll space-y-5 text-xs">
-        <!-- 新增用戶 -->
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-4 space-y-3">
-          <h4 class="font-semibold text-white">新增用戶</h4>
-          <div class="grid grid-cols-1 sm:grid-cols-5 gap-2">
-            <input id="newUsrName" type="text" placeholder="帳號" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white" />
-            <input id="newUsrDisplay" type="text" placeholder="顯示名稱" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white" />
-            <input id="newUsrPwd" type="password" placeholder="初始密碼" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white" />
-            <select id="newUsrRole" class="px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 text-white">
-              <option value="VIEWER">唯讀訪客 (VIEWER)</option>
-              <option value="ANALYST">量化分析師 (ANALYST)</option>
-              <option value="SUPER_ADMIN">超級管理員 (SUPER_ADMIN)</option>
-            </select>
-            <button id="addNewUserBtn" class="px-3 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-medium">+ 建立用戶</button>
-          </div>
-        </div>
-
-        <!-- 用戶列表 -->
-        <div class="space-y-2">
-          <h4 class="font-semibold text-white">用戶列表</h4>
-          <div class="overflow-x-auto rounded-xl border border-slate-800">
-            <table class="w-full text-left border-collapse">
-              <thead class="bg-slate-900 text-slate-400">
-                <tr>
-                  <th class="px-3 py-2">帳號 / 名稱</th>
-                  <th class="px-3 py-2">角色</th>
-                  <th class="px-3 py-2">狀態</th>
-                  <th class="px-3 py-2">配額 (自選/回測)</th>
-                  <th class="px-3 py-2">最後登入</th>
-                  <th class="px-3 py-2 text-right">操作</th>
-                </tr>
-              </thead>
-              <tbody id="adminUsersTable" class="divide-y divide-slate-800/80 bg-slate-950/40">
-                <!-- JS 生成 -->
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <!-- 審計日誌 -->
-        <div class="space-y-2">
-          <div class="flex items-center justify-between">
-            <h4 class="font-semibold text-white">登錄與操作審計日誌</h4>
-            <button id="clearAuditLogsBtn" class="text-[11px] text-rose-400 hover:underline">清除日誌</button>
-          </div>
-          <div id="auditLogsList" class="max-h-52 overflow-y-auto custom-scroll rounded-xl border border-slate-800 bg-slate-950/60 divide-y divide-slate-800/70">
-            <!-- JS 生成 -->
-          </div>
-        </div>
+      <div class="mt-4">
+        <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400">系統帳號清單</h4>
+        <div id="adminUsersList" class="mt-2 space-y-2"></div>
+      </div>
+      <div class="mt-6">
+        <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400">操作審計日誌</h4>
+        <div id="auditLogsList" class="mt-2 max-h-56 space-y-1.5 overflow-y-auto rounded-xl border border-slate-800 bg-slate-950/70 p-3 font-mono text-xs scrollbar-thin"></div>
       </div>
     </div>
   </div>
 
   <script>
-    // =========================================================
-    // 1. 常數與預設資料
-    // =========================================================
-    const STORAGE_KEY_WATCHLIST = 'alphapulse_watchlist_v3';
-    const STORAGE_KEY_AUTH = 'alphapulse_auth_v3';
+    const STORAGE_KEY = 'alphapulse_watchlist_v2';
+    const PREFS_KEY = 'alphapulse_prefs_v2';
+    const AUTH_KEY = 'alphapulse_auth_v2';
 
     const MARKET_META = {
-      ALL: { label: '全部', currency: '$' },
+      ALL: { label: '全部', currency: '' },
       CRYPTO: { label: '加密貨幣', currency: '$' },
       CN: { label: 'A股', currency: '¥' },
       HK: { label: '港股', currency: 'HK$' },
       US: { label: '美股', currency: '$' },
       JP: { label: '日股', currency: '¥' },
-      KR: { label: '韓股', currency: '₩' },
+      KR: { label: '韓股', currency: '₩' }
     };
 
     const TIMEFRAMES = [
-      { key: '1D', label: '1日', days: 30 },
-      { key: '6M', label: '半年', days: 180 },
-      { key: '1Y', label: '1年', days: 250 },
-      { key: '3Y', label: '3年', days: 500 },
-      { key: '5Y', label: '5年', days: 750 },
-      { key: '10Y', label: '10年', days: 1000 },
+      { id: '1D', label: '1日', days: 48 },
+      { id: '6M', label: '半年', days: 120 },
+      { id: '1Y', label: '1年', days: 240 },
+      { id: '3Y', label: '3年', days: 360 },
+      { id: '5Y', label: '5年', days: 480 },
+      { id: '10Y', label: '10年', days: 600 }
     ];
 
     const DEFAULT_STOCKS = [
       { id: 'btc-usdt', symbol: 'BTCUSDT', name: 'Bitcoin 比特幣', market: 'CRYPTO', price: 96420.50, changePct: 1.66 },
-      { id: 'hk-0700', symbol: '0700', name: '騰訊控股', market: 'HK', price: 412.60, changePct: 1.24 },
-      { id: 'hk-0883', symbol: '0883', name: '中國海洋石油', market: 'HK', price: 19.38, changePct: 0.94 },
+      { id: 'eth-usdt', symbol: 'ETHUSDT', name: 'Ethereum 以太幣', market: 'CRYPTO', price: 3420.80, changePct: 2.15 },
+      { id: 'hk-0700', symbol: '0700', name: '騰訊控股', market: 'HK', price: 418.20, changePct: 1.42 },
       { id: 'hk-1919', symbol: '1919', name: '中遠海控', market: 'HK', price: 16.68, changePct: 0.48 },
       { id: 'cn-601919', symbol: '601919', name: '中遠海控', market: 'CN', price: 17.32, changePct: 0.35 },
-      { id: 'cn-600519', symbol: '600519', name: '貴州茅台', market: 'CN', price: 1528.00, changePct: -0.42 },
-      { id: 'us-nvda', symbol: 'NVDA', name: 'NVIDIA 輝達', market: 'US', price: 138.40, changePct: 2.15 },
+      { id: 'cn-002555', symbol: '002555', name: '三七互娛', market: 'CN', price: 14.31, changePct: 0.63 },
+      { id: 'cn-600519', symbol: '600519', name: '貴州茅台', market: 'CN', price: 1528.00, changePct: -0.45 },
+      { id: 'us-nvda', symbol: 'NVDA', name: 'NVIDIA 輝達', market: 'US', price: 138.60, changePct: 2.84 },
+      { id: 'us-aapl', symbol: 'AAPL', name: 'Apple 蘋果', market: 'US', price: 248.10, changePct: 0.92 }
     ];
 
-    // =========================================================
-    // 2. 繁體中文自動轉換與基本面情報補齊
-    // =========================================================
-    const EXACT_TRAD_MAP = {
-      '中远海控': '中遠海控',
-      '中国海洋石油': '中國海洋石油',
-      '贵州茅台': '貴州茅台',
-      '腾讯控股': '騰訊控股',
-      '阿里巴巴': '阿里巴巴',
-      '美团': '美團',
-      '比亚迪': '比亞迪',
-      '宁德时代': '寧德時代',
-      '中国平安': '中國平安',
-      '中国移动': '中國移動',
-      '汇丰控股': '匯豐控股',
-      '建设银行': '建設銀行',
-      '工商银行': '工商銀行',
-      '招商银行': '招商銀行',
-      '小米集团': '小米集團',
-      '网易': '網易',
-      '京东集团': '京東集團',
-      '百度集团': '百度集團',
-      '携程集团': '攜程集團',
-      '理想汽车': '理想汽車',
-      '小鹏汽车': '小鵬汽車',
-      '蔚来': '蔚來',
+    const SIMP_TO_TRAD_MAP = {
+      '远': '遠', '控': '控', '海': '海', '中': '中', '国': '國', '际': '際',
+      '华': '華', '为': '為', '电': '電', '气': '氣', '业': '業', '产': '產',
+      '发': '發', '展': '展', '银': '銀', '行': '行', '证': '證', '券': '券',
+      '保': '保', '险': '險', '医': '醫', '药': '藥', '集': '集', '团': '團',
+      '股': '股', '份': '份', '有': '有', '限': '限', '公': '公', '司': '司',
+      '讯': '訊', '腾': '騰', '网': '網', '易': '易', '里': '裡', '东': '東',
+      '买': '買', '卖': '賣', '长': '長', '飞': '飛', '机': '機', '汽': '汽',
+      '车': '車', '铁': '鐵', '路': '路', '航': '航', '运': '運', '港': '港',
+      '码': '碼', '头': '頭', '矿': '礦', '油': '油', '煤': '煤', '钢': '鋼',
+      '铝': '鋁', '铜': '銅', '金': '金', '银': '銀', '娱': '娛', '乐': '樂',
+      '传': '傳', '媒': '媒', '广': '廣', '告': '告', '软': '軟', '件': '件',
+      '硬': '硬', '芯': '芯', '半': '半', '导': '導', '体': '體', '云': '雲',
+      '数': '數', '据': '據', '智': '智', '能': '能', '科': '科', '技': '技',
+      '创': '創', '新': '新', '农': '農', '粮': '糧', '食': '食', '饮': '飲',
+      '酒': '酒', '州': '州', '茅': '茅', '台': '台', '五': '五', '粮': '糧',
+      '宁': '寧', '德': '德', '时': '時', '代': '代', '比': '比', '亚': '亞',
+      '迪': '迪', '美': '美', '团': '團', '小': '小', '米': '米', '快': '快',
+      '手': '手', '百': '百', '度': '度', '爱': '愛', '奇': '奇', '艺': '藝'
     };
 
-    const S2T_MAP = {
-      '远': '遠', '国': '國', '海': '海', '控': '控', '中': '中', '腾': '騰', '讯': '訊',
-      '贵': '貴', '台': '台', '车': '車', '东': '東', '网': '網', '易': '易', '团': '團',
-      '发': '發', '电': '電', '银': '銀', '行': '行', '产': '產', '业': '業', '资': '資',
-      '源': '源', '能': '能', '科': '科', '技': '技', '集': '集', '华': '華', '为': '為',
-      '兴': '興', '建': '建', '设': '設', '工': '工', '商': '商', '农': '農', '邮': '郵',
-      '储': '儲', '险': '險', '券': '券', '证': '證', '药': '藥', '医': '醫', '生': '生',
-      '物': '物', '铁': '鐵', '路': '路', '航': '航', '空': '空', '运': '運', '港': '港',
-      '湾': '灣', '岛': '島', '陆': '陸', '龙': '龍', '凤': '鳳', '飞': '飛', '马': '馬',
-      '鸟': '鳥', '鱼': '魚', '云': '雲', '风': '風', '气': '氣', '水': '水', '矿': '礦',
-      '煤': '煤', '油': '油', '钢': '鋼', '铝': '鋁', '铜': '銅', '金': '金', '蓝': '藍',
-      '绿': '綠', '红': '紅', '黄': '黃', '黑': '黑', '白': '白', '万': '萬', '亿': '億',
-      '达': '達', '通': '通', '连': '連', '进': '進', '迁': '遷', '选': '選', '邮': '郵',
-      '长': '長', '门': '門', '开': '開', '关': '關', '问': '問', '间': '間', '闲': '閒',
-      '阳': '陽', '阴': '陰', '阵': '陣', '际': '際', '陆': '陸', '险': '險', '随': '隨',
-      '隐': '隱', '难': '難', '零': '零', '电': '電', '灵': '靈', '头': '頭', '频': '頻',
-      '颗': '顆', '题': '題', '颜': '顏', '额': '額', '风': '風', '飞': '飛', '饰': '飾',
-      '馆': '館', '马': '馬', '验': '驗', '高': '高', '体': '體', '会': '會', '传': '傳',
-      '伤': '傷', '优': '優', '伟': '偉', '价': '價', '众': '眾', '务': '務', '动': '動',
-      '势': '勢', '区': '區', '单': '單', '卖': '賣', '厂': '廠', '历': '曆', '压': '壓',
-      '原': '原', '双': '雙', '变': '變', '吴': '吳', '启': '啟', '周': '周', '响': '響',
-      '哑': '啞', '商': '商', '团': '團', '园': '園', '围': '圍', '图': '圖', '圆': '圓',
-      '圣': '聖', '场': '場', '块': '塊', '基': '基', '增': '增', '声': '聲', '处': '處',
-      '复': '復', '头': '頭', '实': '實', '宝': '寶', '客': '客', '宣': '宣', '宫': '宮',
-      '对': '對', '导': '導', '层': '層', '岁': '歲', '岭': '嶺', '币': '幣', '帅': '帥',
-      '师': '師', '帐': '帳', '带': '帶', '帮': '幫', '广': '廣', '庄': '莊', '庆': '慶',
-      '库': '庫', '应': '應', '庙': '廟', '府': '府', '废': '廢', '开': '開', '异': '異',
-      '张': '張', '强': '強', '归': '歸', '当': '當', '录': '錄', '态': '態', '总': '總',
-      '恒': '恆', '恶': '惡', '爱': '愛', '战': '戰', '户': '戶', '护': '護', '报': '報',
-      '担': '擔', '择': '擇', '持': '持', '据': '據', '损': '損', '换': '換', '操': '操',
-      '支': '支', '收': '收', '政': '政', '敌': '敵', '数': '數', '整': '整', '新': '新',
-      '方': '方', '无': '無', '时': '時', '显': '顯', '晶': '晶', '最': '最', '机': '機',
-      '杀': '殺', '杂': '雜', '权': '權', '来': '來', '杨': '楊', '构': '構', '析': '析',
-      '极': '極', '果': '果', '标': '標', '栈': '棧', '核': '核', '根': '根', '格': '格',
-      '桥': '橋', '梁': '梁', '梦': '夢', '检': '檢', '楼': '樓', '概': '概', '榜': '榜',
-      '欧': '歐', '欢': '歡', '步': '步', '归': '歸', '残': '殘', '汇': '匯', '汉': '漢',
-      '汤': '湯', '没': '沒', '沪': '滬', '波': '波', '泰': '泰', '泽': '澤', '洁': '潔',
-      '洋': '洋', '济': '濟', '流': '流', '测': '測', '润': '潤', '涨': '漲', '液': '液',
-      '深': '深', '混': '混', '清': '清', '温': '溫', '湾': '灣', '湿': '濕', '滚': '滾',
-      '满': '滿', '滥': '濫', '滨': '濱', '滩': '灘', '火': '火', '灯': '燈', '灿': '燦',
-      '灵': '靈', '灾': '災', '点': '點', '炼': '煉', '热': '熱', '烟': '煙', '煤': '煤',
-      '照': '照', '烦': '煩', '燃': '燃', '爱': '愛', '父': '父', '爷': '爺', '版': '版',
-      '牌': '牌', '物': '物', '特': '特', '状': '狀', '独': '獨', '狮': '獅', '率': '率',
-      '环': '環', '现': '現', '理': '理', '电': '電', '界': '界', '留': '留', '疗': '療',
-      '症': '症', '百': '百', '盈': '盈', '益': '益', '监': '監', '盘': '盤', '直': '直',
-      '真': '真', '矿': '礦', '码': '碼', '研': '研', '硕': '碩', '确': '確', '磁': '磁',
-      '离': '離', '种': '種', '积': '積', '称': '稱', '稳': '穩', '竞': '競', '笔': '筆',
-      '筑': '築', '筛': '篩', '筹': '籌', '简': '簡', '算': '算', '管': '管', '精': '精',
-      '系': '系', '红': '紅', '约': '約', '级': '級', '纪': '紀', '纬': '緯', '纯': '純',
-      '纳': '納', '纸': '紙', '纹': '紋', '线': '線', '练': '練', '组': '組', '细': '細',
-      '终': '終', '经': '經', '结': '結', '绕': '繞', '绘': '繪', '给': '給', '络': '絡',
-      '统': '統', '继': '繼', '绩': '績', '绪': '緒', '续': '續', '维': '維', '综': '綜',
-      '绿': '綠', '缓': '緩', '编': '編', '缘': '緣', '缺': '缺', '置': '置', '美': '美',
-      '义': '義', '习': '習', '联': '聯', '聚': '聚', '股': '股', '肥': '肥', '能': '能',
-      '脉': '脈', '脑': '腦', '腾': '騰', '自': '自', '致': '致', '航': '航', '节': '節',
-      '药': '藥', '莱': '萊', '莲': '蓮', '营': '營', '蓝': '藍', '融': '融', '表': '表',
-      '补': '補', '装': '裝', '观': '觀', '规': '規', '视': '視', '览': '覽', '觉': '覺',
-      '角': '角', '解': '解', '计': '計', '订': '訂', '认': '認', '议': '議', '讯': '訊',
-      '记': '記', '设': '設', '访': '訪', '证': '證', '评': '評', '识': '識', '词': '詞',
-      '译': '譯', '试': '試', '诗': '詩', '诚': '誠', '话': '話', '该': '該', '详': '詳',
-      '语': '語', '误': '誤', '说': '說', '请': '請', '读': '讀', '课': '課', '调': '調',
-      '谈': '談', '谋': '謀', '贝': '貝', '负': '負', '财': '財', '责': '責', '贤': '賢',
-      '购': '購', '贯': '貫', '贴': '貼', '贵': '貴', '贷': '貸', '贸': '貿', '费': '費',
-      '贺': '賀', '资': '資', '赏': '賞', '赔': '賠', '赖': '賴', '赛': '賽', '赞': '讚',
-      '赢': '贏', '起': '起', '超': '超', '越': '越', '跃': '躍', '转': '轉', '轮': '輪',
-      '软': '軟', '轻': '輕', '载': '載', '较': '較', '辅': '輔', '辆': '輛', '输': '輸',
-      '辨': '辨', '边': '邊', '达': '達', '迁': '遷', '过': '過', '迈': '邁', '运': '運',
-      '近': '近', '返': '返', '还': '還', '进': '進', '远': '遠', '违': '違', '连': '連',
-      '追': '追', '退': '退', '送': '送', '适': '適', '选': '選', '逊': '遜', '递': '遞',
-      '通': '通', '速': '速', '造': '造', '遇': '遇', '遍': '遍', '道': '道', '遗': '遺',
-      '那': '那', '邦': '邦', '邮': '郵', '部': '部', '都': '都', '配': '配', '酿': '釀',
-      '释': '釋', '里': '裡', '重': '重', '野': '野', '量': '量', '鉴': '鑑', '钟': '鐘',
-      '钢': '鋼', '钥': '鑰', '钱': '錢', '钻': '鑽', '铁': '鐵', '铃': '鈴', '铅': '鉛',
-      '银': '銀', '销': '銷', '锁': '鎖', '错': '錯', '锦': '錦', '键': '鍵', '镇': '鎮',
-      '镜': '鏡', '长': '長', '闪': '閃', '闭': '閉', '问': '問', '闲': '閒', '间': '間',
-      '闷': '悶', '闸': '閘', '闹': '鬧', '闻': '聞', '阁': '閣', '阀': '閥', '阅': '閱',
-      '队': '隊', '阳': '陽', '阴': '陰', '阵': '陣', '阶': '階', '际': '際', '陆': '陸',
-      '陈': '陳', '降': '降', '限': '限', '除': '除', '险': '險', '随': '隨', '隐': '隱',
-      '隔': '隔', '难': '難', '集': '集', '离': '離', '雾': '霧', '露': '露', '霸': '霸',
-      '青': '青', '静': '靜', '非': '非', '面': '面', '顶': '頂', '顺': '順', '须': '須',
-      '预': '預', '领': '領', '颇': '頗', '频': '頻', '题': '題', '额': '額', '风': '風',
-      '飞': '飛', '食': '食', '饮': '飲', '饰': '飾', '馆': '館', '马': '馬', '驻': '駐',
-      '驾': '駕', '验': '驗', '高': '高', '鲁': '魯', '鲜': '鮮', '鸣': '鳴', '麦': '麥',
-      '黄': '黃', '黑': '黑', '默': '默', '齐': '齊', '齿': '齒', '龄': '齡', '龙': '龍',
-    };
-
-    function normalizeTraditionalName(name) {
-      if (!name) return '';
-      let str = String(name).trim();
-      if (EXACT_TRAD_MAP[str]) return EXACT_TRAD_MAP[str];
-      let out = '';
-      for (let i = 0; i < str.length; i++) {
-        out += S2T_MAP[str[i]] || str[i];
-      }
-      return out;
-    }
-
-    const FUNDAMENTAL_DB = {
-      '601919': {
-        ipoYear: '2007 年上交所上市',
-        companyProfile: '中遠海控為全球領先的綜合貨櫃航運及港口營運商，擁有龐大遠洋船隊與全球主要港口佈局，具備強大現金流與週期彈性。',
-        ipoPrice: '¥8.48（參考發行價）',
-        dividendYield: '約 6.5% - 8.2%',
-        dividendPolicy: '重視股東回報，年度現金分紅比例高於 30%',
+    const KNOWN_FUNDAMENTALS = {
+      '0700': {
+        profile: '騰訊控股為中國領先互聯網綜合服務商，核心業務涵蓋社交生態（微信 / QQ）、遊戲、雲計算、金融科技與數位廣告。',
+        ipoPrice: 'HK$3.70（2004年上市，拆股前）',
+        dividendYield: '約 0.8% – 1.2%',
+        dividendPolicy: '穩定派息搭配長期回購計劃'
       },
       '1919': {
-        ipoYear: '2005 年港交所上市',
-        companyProfile: '中遠海控（港股）為全球領先的貨櫃航運與碼頭服務龍頭，核心航線覆蓋跨太平洋、亞歐及區域內貿易。',
-        ipoPrice: 'HK$4.25（參考發行價）',
-        dividendYield: '約 7.2% - 9.0%',
-        dividendPolicy: '穩定派息政策，視年度盈利分派中期及末期息',
+        profile: '中遠海控為全球領先的集裝箱航運與碼頭營運龍頭，受惠於航線運價週期與高現金流分紅政策。',
+        ipoPrice: 'HK$4.25（2005年 H 股上市）',
+        dividendYield: '約 6% – 9%（視年度運價週期）',
+        dividendPolicy: '維持約 30%–50% 淨利潤分紅指引'
       },
-      '0883': {
-        ipoYear: '2001 年港交所上市',
-        companyProfile: '中國海洋石油為中國最大的海上原油及天然氣生產商，具備低桶油成本優勢與高自由現金流。',
-        ipoPrice: 'HK$6.01（參考發行價，拆股前）',
-        dividendYield: '約 6.8% - 8.5%',
-        dividendPolicy: '全年股息支付率不低於 40%',
+      '601919': {
+        profile: '中遠海控 A 股為中國遠洋海運集團核心上市旗艦，主營全球集裝箱航運及港口碼頭業務。',
+        ipoPrice: '¥8.48（2007年 A 股上市）',
+        dividendYield: '約 5% – 8%',
+        dividendPolicy: '重視股東回報，近年持續中期與年度派息'
       },
-      '0700': {
-        ipoYear: '2004 年港交所上市',
-        companyProfile: '騰訊控股為中國領先的互聯網科技企業，業務涵蓋社交平台微信／QQ、遊戲、雲端運算、金融科技及廣告服務。',
-        ipoPrice: 'HK$3.70（拆細前參考價）',
-        dividendYield: '約 0.9% - 1.2%',
-        dividendPolicy: '持續派發年度現金股息並配合大規模股份回購',
+      '002555': {
+        profile: '三七互娛為 A 股知名全球化互動娛樂企業，核心聚焦手遊研發、發行及 AI 內容工具應用。',
+        ipoPrice: '¥14.95（2011年上市）',
+        dividendYield: '約 4% – 6%',
+        dividendPolicy: '推行季度／年度穩定現金分紅政策'
       },
       '600519': {
-        ipoYear: '2001 年上交所上市',
-        companyProfile: '貴州茅台為中國高端醬香型白酒絕對龍頭，具備極強品牌護城河與高毛利率、高 ROE 特性。',
-        ipoPrice: '¥31.39（參考發行價）',
-        dividendYield: '約 3.2% - 3.8%',
-        dividendPolicy: '常態化高比例現金分紅，兼顧特別分紅回報',
+        profile: '貴州茅台為中國高端白酒絕對龍頭，具備強大品牌護城河、高毛利與長期穩定自由現金流。',
+        ipoPrice: '¥31.39（2001年上市）',
+        dividendYield: '約 2.5% – 3.5%',
+        dividendPolicy: '常態化高比例分紅（常規+特別股息）'
       },
       'BTCUSDT': {
-        ipoYear: '2009 年創世區塊',
-        companyProfile: '比特幣（Bitcoin）為全球首個去中心化加密貨幣，總量上限 2,100 萬枚，廣泛被視為數位黃金與抗通脹資產。',
-        ipoPrice: '創世初期無公開發行價',
-        dividendYield: '無派息（資本利得型資產）',
-        dividendPolicy: '每四年區塊獎勵減半，具通縮稀缺機制',
+        profile: '比特幣（BTC）為全球首個及市值最大的去中心化加密資產，總供應量上限 2,100 萬枚，被視為數位黃金。',
+        ipoPrice: '無 IPO（2009年創世區塊誕生）',
+        dividendYield: '0%（無派息資產）',
+        dividendPolicy: '每約四年減半一次供應通脹率'
+      },
+      'ETHUSDT': {
+        profile: '以太坊（ETH）為全球最大智能合約公鏈生態，支撐 DeFi、穩定幣及 Layer 2 應用。',
+        ipoPrice: '$0.31（2014年群眾募資）',
+        dividendYield: '質押年化約 3% – 4%',
+        dividendPolicy: 'EIP-1559 燃燒機制與 PoS 質押收益'
       },
       'NVDA': {
-        ipoYear: '1999 年那斯達克上市',
-        companyProfile: '輝達（NVIDIA）為全球 AI 算力晶片與 GPU 架構領導者，核心產品廣泛應用於數據中心、生成式 AI 與自動駕駛。',
-        ipoPrice: '$12.00（歷經多次拆股）',
+        profile: 'NVIDIA 為全球 AI 算力晶片與加速運算領導者，資料中心 GPU 佔據行業絕對領先地位。',
+        ipoPrice: '$12.00（1999年上市，拆股前）',
         dividendYield: '約 0.03%',
-        dividendPolicy: '低派息為主，盈餘優先投入研發與回購',
-      },
+        dividendPolicy: '以 AI 研發再投資及股票回購為主'
+      }
     };
+
+    const state = {
+      market: 'ALL',
+      timeframe: '1Y',
+      channel: 'auto',
+      autoSync: true,
+      syncIntervalSec: 5,
+      syncTimer: null,
+      selectedId: null,
+      watchlist: [],
+      costBasis: {},
+      seriesCache: {},
+      chartView: { startIdx: 0, count: 120, hoverIdx: -1, isDragging: false, dragStartX: 0, dragStartIdx: 0 },
+      auth: {
+        currentUser: null,
+        users: [],
+        auditLogs: []
+      }
+    };
+
+    function normalizeTraditionalName(str) {
+      if (!str) return '';
+      let out = '';
+      for (const ch of str) {
+        out += SIMP_TO_TRAD_MAP[ch] || ch;
+      }
+      return out.replace(/中远海控/g, '中遠海控').replace(/三七互娱/g, '三七互娛');
+    }
 
     function ensureStockFundamentalInfo(stock) {
       if (!stock) return;
-      const key = String(stock.symbol || '').toUpperCase().replace('.HK', '').replace('.SS', '').replace('.SZ', '');
-      const preset = FUNDAMENTAL_DB[key] || FUNDAMENTAL_DB[stock.symbol];
-      if (preset) {
-        stock.ipoYear = stock.ipoYear || preset.ipoYear;
-        stock.companyProfile = stock.companyProfile || preset.companyProfile;
-        stock.ipoPrice = stock.ipoPrice || preset.ipoPrice;
-        stock.dividendYield = stock.dividendYield || preset.dividendYield;
-        stock.dividendPolicy = stock.dividendPolicy || preset.dividendPolicy;
-        return;
+      const key = stock.symbol.toUpperCase();
+      const found = KNOWN_FUNDAMENTALS[key] || KNOWN_FUNDAMENTALS[key.replace('.HK', '').replace('.SS', '').replace('.SZ', '')];
+      if (found) {
+        stock.companyProfile = found.profile;
+        stock.ipoPrice = found.ipoPrice;
+        stock.dividendYield = found.dividendYield;
+        stock.dividendPolicy = found.dividendPolicy;
+      } else {
+        const mLabel = (MARKET_META[stock.market] || {}).label || '全球市場';
+        stock.companyProfile = stock.companyProfile || `${stock.name}（${stock.symbol}）為 ${mLabel} 掛牌／交易標的，已納入 AlphaPulse AI 實時追蹤與量化訊號監控。`;
+        stock.ipoPrice = stock.ipoPrice || '請參考交易所歷史公告';
+        stock.dividendYield = stock.dividendYield || (stock.market === 'CRYPTO' ? '0%（無派息）' : '待財報更新');
+        stock.dividendPolicy = stock.dividendPolicy || (stock.market === 'CRYPTO' ? '鏈上代幣經濟模型' : '按公司年度股東大會決議');
       }
-      const mLabel = MARKET_META[stock.market]?.label || stock.market;
-      stock.ipoYear = stock.ipoYear || `${mLabel} 掛牌標的`;
-      stock.companyProfile = stock.companyProfile || `${stock.name}（${stock.symbol}）為 ${mLabel} 市場自選監控標的，目前系統已啟用繁體中文名稱轉換與實時行情追蹤。`;
-      stock.ipoPrice = stock.ipoPrice || '暫無公開發行價資料';
-      stock.dividendYield = stock.dividendYield || '視乎最新年度財報公告';
-      stock.dividendPolicy = stock.dividendPolicy || '請以交易所及公司官方公告為準';
     }
 
-    // =========================================================
-    // 3. 全局狀態管理
-    // =========================================================
-    const state = {
-      stocks: [],
-      selectedStockId: null,
-      marketFilter: 'ALL',
-      timeframe: '10Y',
-      channel: 'AUTO',
-      autoSync: true,
-      costPrices: {},
-      seriesCache: {},
-      editingStockId: null,
-      chartView: {
-        start: 0,
-        count: 110,
-        hoverIdx: 0,
-        isDragging: false,
-        dragStartX: 0,
-        dragStartOffset: 0,
-      },
-      auth: {
-        currentUserId: null,
-        users: [],
-        auditLogs: [],
-      },
-    };
-
-    // =========================================================
-    // 4. 工具函式：Toast、格式化、localStorage 與安全哈希
-    // =========================================================
-    let toastTimer = null;
-    function showToast(msg, isError = false) {
+    function showToast(msg, type = 'info') {
       const el = document.getElementById('toastBanner');
       if (!el) return;
       el.textContent = msg;
-      el.className = `fixed bottom-5 right-5 z-[70] px-4 py-2.5 rounded-xl text-sm shadow-2xl border ${
-        isError
-          ? 'bg-rose-950/95 border-rose-500/50 text-rose-200'
-          : 'bg-slate-900/95 border-sky-500/40 text-sky-200'
-      }`;
+      el.className = 'fixed top-4 right-4 z-[70] max-w-sm rounded-xl border px-4 py-3 text-sm shadow-2xl backdrop-blur';
+      if (type === 'error') {
+        el.classList.add('border-rose-500/50', 'bg-rose-950/95', 'text-rose-100');
+      } else if (type === 'success') {
+        el.classList.add('border-emerald-500/50', 'bg-emerald-950/95', 'text-emerald-100');
+      } else {
+        el.classList.add('border-cyan-500/40', 'bg-slate-900/95', 'text-cyan-100');
+      }
       el.classList.remove('hidden');
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function setSourceBadge(text, live = true) {
+      const el = document.getElementById('sourceBadge');
+      if (!el) return;
+      el.textContent = text;
+      el.className = live
+        ? 'inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-300'
+        : 'inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-xs font-medium text-amber-200';
+    }
+
+    function getCurrency(market) {
+      return (MARKET_META[market] || {}).currency || '$';
+    }
+
+    function formatPrice(val, market) {
+      if (typeof val !== 'number' || Number.isNaN(val)) return '--';
+      const cur = getCurrency(market);
+      const digits = val >= 1000 ? 2 : val >= 10 ? 2 : 3;
+      return `${cur}${val.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
     }
 
     function getSelectedStock() {
-      return state.stocks.find(s => s.id === state.selectedStockId) || state.stocks[0];
+      return state.watchlist.find(s => s.id === state.selectedId) || state.watchlist[0] || null;
     }
 
-    function formatPrice(stock, val) {
-      if (val == null || Number.isNaN(val)) return '--';
-      const cur = MARKET_META[stock.market]?.currency || '$';
-      const digits = val >= 1000 ? 2 : val >= 10 ? 2 : 3;
-      return `${cur}${Number(val).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
-    }
-
+    // ---- LocalStorage Persistence ----
     function saveWatchlist() {
       try {
-        localStorage.setItem(STORAGE_KEY_WATCHLIST, JSON.stringify({
-          stocks: state.stocks,
-          selectedStockId: state.selectedStockId,
-          costPrices: state.costPrices,
-          channel: state.channel,
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.watchlist));
+        localStorage.setItem(PREFS_KEY, JSON.stringify({
+          market: state.market,
           timeframe: state.timeframe,
+          channel: state.channel,
+          selectedId: state.selectedId,
+          costBasis: state.costBasis,
+          autoSync: state.autoSync,
+          syncIntervalSec: state.syncIntervalSec
         }));
-      } catch (e) {}
+      } catch (e) {
+        console.warn('saveWatchlist failed', e);
+      }
     }
 
     function loadWatchlist() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY_WATCHLIST);
+        const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (Array.isArray(parsed.stocks) && parsed.stocks.length > 0) {
-            state.stocks = parsed.stocks.map(s => {
-              const normalized = { ...s, name: normalizeTraditionalName(s.name) };
-              ensureStockFundamentalInfo(normalized);
-              return normalized;
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            state.watchlist = parsed.map(s => {
+              s.name = normalizeTraditionalName(s.name || s.symbol);
+              ensureStockFundamentalInfo(s);
+              return s;
             });
-            state.selectedStockId = parsed.selectedStockId || state.stocks[0].id;
-            state.costPrices = parsed.costPrices || {};
-            state.channel = parsed.channel || 'AUTO';
-            state.timeframe = parsed.timeframe || '10Y';
-            return;
           }
         }
-      } catch (e) {}
-      state.stocks = DEFAULT_STOCKS.map(s => {
-        const copy = { ...s, name: normalizeTraditionalName(s.name) };
-        ensureStockFundamentalInfo(copy);
-        return copy;
-      });
-      state.selectedStockId = state.stocks[0].id;
+        const prefsRaw = localStorage.getItem(PREFS_KEY);
+        if (prefsRaw) {
+          const prefs = JSON.parse(prefsRaw);
+          if (prefs.market) state.market = prefs.market;
+          if (prefs.timeframe) state.timeframe = prefs.timeframe;
+          if (prefs.channel) state.channel = prefs.channel;
+          if (prefs.selectedId) state.selectedId = prefs.selectedId;
+          if (prefs.costBasis) state.costBasis = prefs.costBasis;
+          if (typeof prefs.autoSync === 'boolean') state.autoSync = prefs.autoSync;
+          if (prefs.syncIntervalSec) state.syncIntervalSec = Number(prefs.syncIntervalSec) || 5;
+        }
+      } catch (e) {
+        console.warn('loadWatchlist failed', e);
+      }
+      if (!state.watchlist.length) {
+        state.watchlist = DEFAULT_STOCKS.map(s => {
+          const copy = { ...s };
+          ensureStockFundamentalInfo(copy);
+          return copy;
+        });
+      }
+      if (!state.selectedId || !state.watchlist.some(s => s.id === state.selectedId)) {
+        state.selectedId = state.watchlist[0].id;
+      }
+      saveWatchlist();
     }
 
+    // ---- Auth & SHA-256 ----
     async function hashPasswordWithSalt(password, salt) {
-      const str = `${salt}:${password}`;
-      if (window.crypto && window.crypto.subtle) {
-        const buf = new TextEncoder().encode(str);
-        const hashBuf = await window.crypto.subtle.digest('SHA-256', buf);
+      const data = `${salt}:${password}`;
+      if (window.crypto && crypto.subtle) {
+        const buf = new TextEncoder().encode(data);
+        const hashBuf = await crypto.subtle.digest('SHA-256', buf);
         return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
       }
-      // 非 HTTPS 環境安全降級哈希
+      // Fallback non-HTTPS hash
       let h = 2166136261;
-      for (let i = 0; i < str.length; i++) {
-        h ^= str.charCodeAt(i);
+      for (let i = 0; i < data.length; i++) {
+        h ^= data.charCodeAt(i);
         h = Math.imul(h, 16777619);
       }
-      return `fb-${(h >>> 0).toString(16).padStart(8, '0')}`;
+      return 'fb_' + (h >>> 0).toString(16).padStart(8, '0');
     }
 
     function saveAuthToStorage() {
       try {
-        localStorage.setItem(STORAGE_KEY_AUTH, JSON.stringify({
-          currentUserId: state.auth.currentUserId,
+        localStorage.setItem(AUTH_KEY, JSON.stringify({
           users: state.auth.users,
-          auditLogs: state.auth.auditLogs,
+          auditLogs: state.auth.auditLogs
         }));
-      } catch (e) {}
+      } catch (e) {
+        console.warn('saveAuthToStorage failed', e);
+      }
     }
 
     function loadAuthFromStorage() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY_AUTH);
+        const raw = localStorage.getItem(AUTH_KEY);
         if (!raw) return false;
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed.users) && parsed.users.length > 0) {
           state.auth.users = parsed.users;
-          state.auth.currentUserId = parsed.currentUserId || null;
           state.auth.auditLogs = Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [];
           return true;
         }
-      } catch (e) {}
+      } catch (e) {
+        console.warn('loadAuthFromStorage failed', e);
+      }
       return false;
     }
 
-    function getCurrentUser() {
-      return state.auth.users.find(u => u.id === state.auth.currentUserId) || null;
-    }
-
     function appendAuditLog({ actor = '訪客', action = 'SYSTEM', target = '-', status = 'SUCCESS', detail = '' }) {
-      const nowStr = new Date().toLocaleString('zh-Hant', { hour12: false });
-      state.auth.auditLogs.unshift({
-        id: `log-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        time: nowStr, actor, action, target, status, detail,
-      });
-      if (state.auth.auditLogs.length > 120) {
-        state.auth.auditLogs = state.auth.auditLogs.slice(0, 120);
-      }
+      const time = new Date().toLocaleString('zh-Hant', { hour12: false });
+      state.auth.auditLogs.unshift({ id: Date.now() + Math.random(), time, actor, action, target, status, detail });
+      if (state.auth.auditLogs.length > 100) state.auth.auditLogs = state.auth.auditLogs.slice(0, 100);
       saveAuthToStorage();
       renderAuditLogs();
     }
@@ -807,441 +631,362 @@
       if (loadAuthFromStorage()) return;
       if (state.auth.users.length > 0) return;
       const defs = [
-        { id: 'usr-admin-01', username: 'admin', displayName: '系統超級管理員', role: 'SUPER_ADMIN', status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 100, backtestQuota: 200, backtestUsed: 12, lastLogin: '尚未登入', salt: '9f4a2c8e1b7d3056', plainInit: 'AlphaAdmin#2026' },
-        { id: 'usr-analyst-01', username: 'analyst', displayName: '資深量化分析師', role: 'ANALYST', status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 25, backtestQuota: 50, backtestUsed: 4, lastLogin: '尚未登入', salt: '3e8b1d6f9024c7a5', plainInit: 'PulseAnalyst#2026' },
-        { id: 'usr-viewer-01', username: 'guest01', displayName: '研究觀察員', role: 'VIEWER', status: 'ACTIVE', failedAttempts: 0, watchlistQuota: 8, backtestQuota: 10, backtestUsed: 1, lastLogin: '尚未登入', salt: '7c1e5a9342d8b06f', plainInit: 'GuestView#2026' },
+        { username: 'admin', displayName: '系統超級管理員', role: 'SUPER_ADMIN', salt: '9f4a2c8e1b7d3056', plainInit: 'AlphaAdmin#2026' },
+        { username: 'analyst', displayName: '資深量化分析師', role: 'ANALYST', salt: '3e8b1d6f9024c7a5', plainInit: 'PulseAnalyst#2026' },
+        { username: 'guest01', displayName: '研究觀察員', role: 'VIEWER', salt: '7c1e5a9342d8b06f', plainInit: 'GuestView#2026' }
       ];
       for (const item of defs) {
         const passwordHash = await hashPasswordWithSalt(item.plainInit, item.salt);
         state.auth.users.push({
-          id: item.id, username: item.username, displayName: item.displayName,
-          role: item.role, status: item.status, failedAttempts: item.failedAttempts,
-          watchlistQuota: item.watchlistQuota, backtestQuota: item.backtestQuota,
-          backtestUsed: item.backtestUsed, lastLogin: item.lastLogin,
-          salt: item.salt, passwordHash,
+          username: item.username,
+          displayName: item.displayName,
+          role: item.role,
+          salt: item.salt,
+          passwordHash,
+          lastLogin: '尚未登入'
         });
       }
       saveAuthToStorage();
-      appendAuditLog({ actor: '系統初始化', action: 'AUTH_SEED', target: 'admin / analyst / guest01', status: 'SUCCESS', detail: '已載入多角色帳號並完成 SHA-256 加鹽密碼哈希初始化' });
+      appendAuditLog({ actor: '系統初始化', action: 'AUTH_SEED', target: 'admin / analyst / guest01', status: 'SUCCESS', detail: '完成預設帳號加鹽哈希初始化' });
     }
 
-    // =========================================================
-    // 5. K 線資料生成與互動圖表渲染
-    // =========================================================
-    function getOrBuildSeries(stock, timeframe) {
-      const key = `${stock.id}_${timeframe}`;
+    // ---- Historical Series Builder ----
+    function getOrBuildSeries(stock, tfId) {
+      const key = `${stock.id}_${tfId}`;
       if (state.seriesCache[key]) return state.seriesCache[key];
-
-      const tf = TIMEFRAMES.find(t => t.key === timeframe) || TIMEFRAMES[5];
+      const tf = TIMEFRAMES.find(t => t.id === tfId) || TIMEFRAMES[2];
       const count = tf.days;
-      const out = [];
-      let p = stock.price * 0.72;
-      const now = new Date();
+      const arr = [];
       let seed = 0;
-      for (let i = 0; i < stock.symbol.length; i++) seed += stock.symbol.charCodeAt(i) * (i + 1);
+      for (const ch of stock.symbol) seed += ch.charCodeAt(0) * 17;
       const rand = () => {
-        seed = (seed * 1664525 + 1013904223) % 4294967296;
-        return seed / 4294967296;
+        seed = (seed * 9301 + 49297) % 233280;
+        return seed / 233280;
       };
-
+      let price = stock.price * (0.72 + rand() * 0.25);
+      const now = new Date();
       for (let i = count - 1; i >= 0; i--) {
-        const d = new Date(now.getTime() - i * 86400000);
-        const dateStr = d.toISOString().slice(0, 10);
-        const drift = (stock.price - p) / Math.max(1, i + 1) * 0.35;
-        const volFactor = stock.market === 'CRYPTO' ? 0.045 : 0.024;
-        const open = p;
-        const close = i === 0 ? stock.price : Math.max(0.01, open + drift + (rand() - 0.49) * open * volFactor);
-        const high = Math.max(open, close) * (1 + rand() * volFactor * 0.65);
-        const low = Math.min(open, close) * (1 - rand() * volFactor * 0.65);
-        const volume = Math.round((rand() * 1.8 + 0.4) * (stock.market === 'CRYPTO' ? 18500 : 1250000));
-        out.push({ date: dateStr, open, high, low, close, volume });
-        p = close;
+        const d = new Date(now);
+        d.setDate(now.getDate() - i);
+        const dateStr = tfId === '1D' ? `${String(i % 24).padStart(2, '0')}:00` : d.toISOString().slice(0, 10);
+        const drift = (stock.price - price) / Math.max(8, i + 1);
+        const step = drift + (rand() - 0.49) * price * 0.025;
+        const open = price;
+        const close = Math.max(0.01, open + step);
+        const high = Math.max(open, close) * (1 + rand() * 0.014);
+        const low = Math.min(open, close) * (1 - rand() * 0.014);
+        const volume = Math.round((50000 + rand() * 180000) * (1 + Math.abs(step / Math.max(0.01, open)) * 12));
+        arr.push({ date: dateStr, open, high, low, close, volume });
+        price = close;
       }
-      state.seriesCache[key] = out;
-      return out;
+      arr[arr.length - 1].close = stock.price;
+      arr[arr.length - 1].high = Math.max(arr[arr.length - 1].high, stock.price);
+      arr[arr.length - 1].low = Math.min(arr[arr.length - 1].low, stock.price);
+      state.seriesCache[key] = arr;
+      return arr;
     }
 
-    function resetChartView() {
-      const full = getOrBuildSeries(getSelectedStock(), state.timeframe);
-      state.chartView.count = Math.min(full.length, 110);
-      state.chartView.start = Math.max(0, full.length - state.chartView.count);
-      state.chartView.hoverIdx = state.chartView.count - 1;
-    }
-
-    function renderPriceChart() {
-      const canvas = document.getElementById('priceChart');
-      if (!canvas) return;
-      const stock = getSelectedStock();
-      const full = getOrBuildSeries(stock, state.timeframe);
-      const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.getBoundingClientRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      canvas.width = Math.round(rect.width * dpr);
-      canvas.height = Math.round(rect.height * dpr);
-      const ctx = canvas.getContext('2d');
-      ctx.scale(dpr, dpr);
-
-      const W = rect.width;
-      const H = rect.height;
-      const padL = 12, padR = 68, padT = 18, padB = 28;
-      const chartW = W - padL - padR;
-      const priceH = (H - padT - padB) * 0.74;
-      const volTop = padT + priceH + 14;
-      const volH = H - volTop - padB;
-
-      state.chartView.count = Math.max(20, Math.min(full.length, state.chartView.count));
-      state.chartView.start = Math.max(0, Math.min(full.length - state.chartView.count, state.chartView.start));
-      const slice = full.slice(state.chartView.start, state.chartView.start + state.chartView.count);
-
-      let minP = Infinity, maxP = -Infinity, maxV = 1;
-      slice.forEach(d => {
-        if (d.low < minP) minP = d.low;
-        if (d.high > maxP) maxP = d.high;
-        if (d.volume > maxV) maxV = d.volume;
-      });
-      const rangeP = Math.max(0.0001, maxP - minP);
-      minP -= rangeP * 0.06;
-      maxP += rangeP * 0.06;
-      const yPrice = p => padT + (1 - (p - minP) / (maxP - minP)) * priceH;
-
-      // 背景格線
-      ctx.clearRect(0, 0, W, H);
-      ctx.strokeStyle = 'rgba(51,65,85,0.35)';
-      ctx.lineWidth = 1;
-      ctx.font = '10px monospace';
-      ctx.fillStyle = '#64748b';
-      for (let i = 0; i <= 4; i++) {
-        const y = padT + (priceH / 4) * i;
-        ctx.beginPath();
-        ctx.moveTo(padL, y);
-        ctx.lineTo(W - padR, y);
-        ctx.stroke();
-        const pv = maxP - ((maxP - minP) / 4) * i;
-        ctx.fillText(pv.toFixed(pv >= 100 ? 1 : 2), W - padR + 6, y + 3);
-      }
-
-      // K 線與成交量
-      const step = chartW / Math.max(1, slice.length);
-      const barW = Math.max(2, step * 0.62);
-      slice.forEach((d, idx) => {
-        const cx = padL + idx * step + step / 2;
-        const isUp = d.close >= d.open;
-        const color = isUp ? '#10b981' : '#ef4444';
-        ctx.strokeStyle = color;
-        ctx.fillStyle = color;
-
-        ctx.beginPath();
-        ctx.moveTo(cx, yPrice(d.high));
-        ctx.lineTo(cx, yPrice(d.low));
-        ctx.stroke();
-
-        const yO = yPrice(d.open);
-        const yC = yPrice(d.close);
-        ctx.fillRect(cx - barW / 2, Math.min(yO, yC), barW, Math.max(1.5, Math.abs(yC - yO)));
-
-        const vh = (d.volume / maxV) * volH;
-        ctx.globalAlpha = 0.4;
-        ctx.fillRect(cx - barW / 2, volTop + volH - vh, barW, vh);
-        ctx.globalAlpha = 1;
-      });
-
-      // 游標十字線與 OHLCV 數值更新
-      const hIdx = Math.max(0, Math.min(slice.length - 1, state.chartView.hoverIdx));
-      const hd = slice[hIdx];
-      if (hd) {
-        const prev = slice[hIdx - 1] || hd;
-        const pct = prev.close > 0 ? ((hd.close - prev.close) / prev.close) * 100 : 0;
-        const cx = padL + hIdx * step + step / 2;
-        ctx.strokeStyle = 'rgba(56,189,248,0.55)';
-        ctx.setLineDash([4, 4]);
-        ctx.beginPath();
-        ctx.moveTo(cx, padT);
-        ctx.lineTo(cx, H - padB);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        document.getElementById('ohlcDate').textContent = hd.date;
-        document.getElementById('ohlcOpen').textContent = hd.open.toFixed(2);
-        document.getElementById('ohlcHigh').textContent = hd.high.toFixed(2);
-        document.getElementById('ohlcLow').textContent = hd.low.toFixed(2);
-        document.getElementById('ohlcClose').textContent = hd.close.toFixed(2);
-        const pctEl = document.getElementById('ohlcPct');
-        pctEl.textContent = `${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%`;
-        pctEl.className = pct >= 0 ? 'text-emerald-400' : 'text-rose-400';
-        document.getElementById('ohlcVol').textContent = hd.volume.toLocaleString('en-US');
-      }
-    }
-
-    // =========================================================
-    // 6. UI 渲染函式
-    // =========================================================
+    // ---- Rendering ----
     function renderMarketTabs() {
       const container = document.getElementById('marketTabs');
       if (!container) return;
-      container.innerHTML = Object.entries(MARKET_META).map(([key, meta]) => `
-        <button data-market="${key}" class="px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap border transition ${
-          state.marketFilter === key ? 'btn-active' : 'border-transparent text-slate-400 hover:text-white'
-        }">${meta.label}</button>
-      `).join('');
+      container.innerHTML = Object.entries(MARKET_META).map(([k, v]) => {
+        const active = state.market === k;
+        return `<button data-market="${k}" class="rounded-lg px-3 py-1.5 text-xs font-semibold transition ${active ? 'bg-cyan-600 text-white' : 'border border-slate-800 bg-slate-900/80 text-slate-300 hover:bg-slate-800'}">${v.label}</button>`;
+      }).join('');
       container.querySelectorAll('button').forEach(btn => {
-        btn.onclick = () => {
-          state.marketFilter = btn.dataset.market;
+        btn.addEventListener('click', () => {
+          state.market = btn.dataset.market;
+          saveWatchlist();
           renderMarketTabs();
           renderWatchlist();
-        };
+        });
       });
     }
 
     function renderTimeframeTabs() {
       const container = document.getElementById('timeframeTabs');
       if (!container) return;
-      container.innerHTML = TIMEFRAMES.map(tf => `
-        <button data-tf="${tf.key}" class="px-2.5 py-1 rounded-lg font-medium border transition ${
-          state.timeframe === tf.key ? 'btn-active' : 'border-transparent text-slate-400 hover:text-white'
-        }">${tf.label}</button>
-      `).join('');
+      container.innerHTML = TIMEFRAMES.map(tf => {
+        const active = state.timeframe === tf.id;
+        return `<button data-tf="${tf.id}" class="rounded px-2.5 py-1 text-xs font-medium ${active ? 'bg-cyan-600 text-white' : 'text-slate-300 hover:bg-slate-800'}">${tf.label}</button>`;
+      }).join('');
       container.querySelectorAll('button').forEach(btn => {
-        btn.onclick = () => {
+        btn.addEventListener('click', () => {
           state.timeframe = btn.dataset.tf;
+          const stock = getSelectedStock();
+          if (stock) {
+            const s = getOrBuildSeries(stock, state.timeframe);
+            state.chartView.count = Math.min(s.length, 120);
+            state.chartView.startIdx = Math.max(0, s.length - state.chartView.count);
+          }
           saveWatchlist();
-          resetChartView();
           renderTimeframeTabs();
           renderPriceChart();
-        };
+        });
       });
-    }
-
-    function updateCostAnalysisDisplay(stock, cost) {
-      const el = document.getElementById('costResultText');
-      if (!el) return;
-      if (!cost || cost <= 0) {
-        el.textContent = '尚未輸入成本價（輸入後自動分析盈虧與操作策略）';
-        el.className = 'text-slate-400';
-        return;
-      }
-      const diff = stock.price - cost;
-      const pct = (diff / cost) * 100;
-      const advice = pct >= 15 ? '建議分批止盈鎖定利潤' : pct <= -8 ? '留意止蝕與風控防守' : '區間震盪，建議續抱觀察';
-      el.textContent = `盈虧: ${diff >= 0 ? '+' : ''}${formatPrice(stock, diff)} (${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%) · ${advice}`;
-      el.className = pct >= 0 ? 'text-emerald-400 font-medium' : 'text-rose-400 font-medium';
     }
 
     function renderSelectedStock() {
       const stock = getSelectedStock();
       if (!stock) return;
       ensureStockFundamentalInfo(stock);
-      const isUp = stock.changePct >= 0;
-      const diff = stock.price * (stock.changePct / 100);
-      const full = getOrBuildSeries(stock, state.timeframe);
-      const last = full[full.length - 1] || { open: stock.price, high: stock.price, low: stock.price, volume: 0 };
-      const amp = last.open > 0 ? ((last.high - last.low) / last.open) * 100 : 0;
-
-      document.getElementById('stockMarketBadge').textContent = MARKET_META[stock.market]?.label || stock.market;
       document.getElementById('stockTitle').textContent = stock.name;
-      document.getElementById('stockSymbolSub').textContent = stock.symbol;
-      document.getElementById('stockPrice').textContent = formatPrice(stock, stock.price);
+      document.getElementById('stockSymbol').textContent = stock.symbol;
+      document.getElementById('stockMarketBadge').textContent = (MARKET_META[stock.market] || {}).label || stock.market;
+      document.getElementById('stockPrice').textContent = formatPrice(stock.price, stock.market);
+
+      const isUp = stock.changePct >= 0;
+      const absDiff = stock.price - stock.price / (1 + stock.changePct / 100);
       const chgEl = document.getElementById('stockChange');
-      chgEl.textContent = `${isUp ? '+' : ''}${diff.toFixed(2)} (${isUp ? '+' : ''}${stock.changePct.toFixed(2)}%)`;
-      chgEl.className = `text-sm font-mono font-semibold mt-1 ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
-      document.getElementById('stockOrderBook').textContent = `買一 ${(stock.price * 0.9995).toFixed(2)} / 賣一 ${(stock.price * 1.0005).toFixed(2)}`;
-      document.getElementById('statOpenHigh').textContent = `${last.open.toFixed(2)} / ${last.high.toFixed(2)}`;
-      document.getElementById('statLowAmp').textContent = `${last.low.toFixed(2)} / ${amp.toFixed(2)}%`;
-      document.getElementById('statVolume').textContent = last.volume.toLocaleString('en-US');
-      const sigEl = document.getElementById('statSignal');
-      sigEl.textContent = stock.changePct >= 1 ? '強力買入 (82分)' : stock.changePct >= 0 ? '偏多持有 (68分)' : '觀望防守 (48分)';
-      sigEl.className = `text-sm font-semibold mt-1 ${stock.changePct >= 1 ? 'text-emerald-400' : stock.changePct >= 0 ? 'text-sky-400' : 'text-amber-400'}`;
-      document.getElementById('lastUpdateText').textContent = `更新時間: ${new Date().toLocaleTimeString('zh-Hant', { hour12: false })}`;
+      chgEl.textContent = `${isUp ? '+' : ''}${absDiff.toFixed(2)} (${isUp ? '+' : ''}${stock.changePct.toFixed(2)}%)`;
+      chgEl.className = `mt-1 text-sm font-semibold ${isUp ? 'text-emerald-400' : 'text-rose-400'}`;
 
-      // 基本面情報
-      document.getElementById('fundIpoYear').textContent = stock.ipoYear;
-      document.getElementById('fundProfile').textContent = stock.companyProfile;
-      document.getElementById('fundIpoPrice').textContent = stock.ipoPrice;
-      document.getElementById('fundDivYield').textContent = stock.dividendYield;
-      document.getElementById('fundDivPolicy').textContent = stock.dividendPolicy;
+      const series = getOrBuildSeries(stock, state.timeframe);
+      const last = series[series.length - 1];
+      document.getElementById('statOpenHigh').textContent = `${formatPrice(last.open, stock.market)} / ${formatPrice(last.high, stock.market)}`;
+      const amp = last.low > 0 ? ((last.high - last.low) / last.low * 100).toFixed(2) : '0.00';
+      document.getElementById('statLowAmp').textContent = `${formatPrice(last.low, stock.market)} / ${amp}%`;
+      document.getElementById('statVol').textContent = last.volume.toLocaleString('en-US');
 
-      const cost = state.costPrices[stock.id];
-      document.getElementById('costPriceInput').value = cost || '';
-      updateCostAnalysisDisplay(stock, cost);
-    }
+      const score = Math.min(95, Math.max(35, Math.round(62 + stock.changePct * 5)));
+      const sig = score >= 72 ? '強力買入' : score >= 58 ? '偏多持有' : '觀望審慎';
+      document.getElementById('statSignal').textContent = `${sig} (${score})`;
+      document.getElementById('decisionLabel').textContent = sig;
+      document.getElementById('decisionScore').textContent = score;
+      document.getElementById('priceBuy').textContent = formatPrice(stock.price * 0.96, stock.market);
+      document.getElementById('priceSell').textContent = formatPrice(stock.price * 1.12, stock.market);
+      document.getElementById('priceStop').textContent = formatPrice(stock.price * 0.91, stock.market);
 
-    function selectStock(id) {
-      state.selectedStockId = id;
-      saveWatchlist();
-      resetChartView();
-      renderSelectedStock();
-      renderWatchlist();
-      renderPriceChart();
-      fetchLiveQuoteForSelected(false);
+      document.getElementById('companyProfileText').textContent = stock.companyProfile;
+      document.getElementById('ipoPriceText').textContent = stock.ipoPrice;
+      document.getElementById('dividendYieldText').textContent = stock.dividendYield;
+      document.getElementById('dividendPolicyText').textContent = stock.dividendPolicy;
+
+      const cost = state.costBasis[stock.id];
+      document.getElementById('costInput').value = cost || '';
+      const costRes = document.getElementById('costResultText');
+      if (cost && cost > 0) {
+        const pnlPct = ((stock.price - cost) / cost) * 100;
+        costRes.textContent = pnlPct >= 0
+          ? `帳面獲利 +${pnlPct.toFixed(2)}%（高於成本，建議移動止盈保護利潤）`
+          : `帳面浮虧 ${pnlPct.toFixed(2)}%（低於成本，留意支撐位與風控止蝕）`;
+        costRes.className = `text-xs font-medium ${pnlPct >= 0 ? 'text-emerald-300' : 'text-rose-300'}`;
+      } else {
+        costRes.textContent = '尚未輸入成本價（輸入後自動分析盈虧與操作策略）';
+        costRes.className = 'text-xs text-slate-400';
+      }
     }
 
     function renderWatchlist() {
-      const grid = document.getElementById('watchlistGrid');
-      const countEl = document.getElementById('watchlistCount');
-      if (!grid) return;
-      const list = state.marketFilter === 'ALL'
-        ? state.stocks
-        : state.stocks.filter(s => s.market === state.marketFilter);
-      if (countEl) countEl.textContent = `${list.length} 檔標的`;
+      const container = document.getElementById('watchlistContainer');
+      if (!container) return;
+      const filtered = state.market === 'ALL'
+        ? state.watchlist
+        : state.watchlist.filter(s => s.market === state.market);
+      document.getElementById('watchlistCount').textContent = `${filtered.length} 檔`;
 
-      grid.innerHTML = list.map(s => {
-        const isSel = s.id === state.selectedStockId;
-        const isUp = s.changePct >= 0;
+      container.innerHTML = filtered.map(s => {
+        const active = s.id === state.selectedId;
+        const up = s.changePct >= 0;
         return `
-          <div data-id="${s.id}" class="cursor-pointer rounded-xl p-3.5 border transition ${
-            isSel ? 'bg-sky-500/10 border-sky-500/50' : 'bg-slate-900/70 border-slate-800 hover:border-slate-700'
-          }">
+          <div data-id="${s.id}" class="watchlist-item cursor-pointer rounded-xl border p-3 transition ${active ? 'border-cyan-500/70 bg-cyan-500/10' : 'border-slate-800 bg-slate-900/60 hover:border-slate-700'}">
             <div class="flex items-start justify-between gap-2">
               <div>
-                <div class="flex items-center gap-2">
-                  <span class="font-bold text-white text-sm">${s.name}</span>
-                  <span class="text-[11px] font-mono text-slate-400">${s.symbol}</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-bold text-white">${s.name}</span>
+                  <span class="font-mono text-[11px] text-slate-400">${s.symbol}</span>
                 </div>
-                <div class="text-[10px] text-slate-400 mt-0.5">${MARKET_META[s.market]?.label || s.market} · 自選監控</div>
+                <div class="mt-0.5 text-[11px] text-slate-400">${(MARKET_META[s.market] || {}).label || s.market} · 自選監控</div>
               </div>
               <div class="flex items-center gap-1">
-                <button data-edit="${s.id}" class="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]" title="編輯">✎</button>
-                <button data-del="${s.id}" class="p-1 rounded bg-rose-950/60 hover:bg-rose-900 text-rose-300 text-[10px]" title="刪除">✕</button>
+                <button data-edit="${s.id}" class="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-300 hover:text-white" title="編輯名稱">✎</button>
+                <button data-del="${s.id}" class="rounded border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-[10px] text-rose-300 hover:bg-rose-500/20" title="刪除">✕</button>
               </div>
             </div>
-            <div class="flex items-baseline justify-between mt-3">
-              <span class="font-mono font-bold text-white">${formatPrice(s, s.price)}</span>
-              <span class="font-mono text-xs font-semibold ${isUp ? 'text-emerald-400' : 'text-rose-400'}">${isUp ? '+' : ''}${s.changePct.toFixed(2)}%</span>
+            <div class="mt-2.5 flex items-baseline justify-between">
+              <span class="font-mono text-sm font-bold text-white">${formatPrice(s.price, s.market)}</span>
+              <span class="text-xs font-semibold ${up ? 'text-emerald-400' : 'text-rose-400'}">${up ? '+' : ''}${s.changePct.toFixed(2)}%</span>
             </div>
           </div>
         `;
       }).join('');
 
-      grid.querySelectorAll('[data-id]').forEach(card => {
-        card.onclick = (e) => {
-          if (e.target.closest('button')) return;
-          selectStock(card.dataset.id);
-        };
-      });
-      grid.querySelectorAll('[data-edit]').forEach(btn => {
-        btn.onclick = () => {
-          const s = state.stocks.find(x => x.id === btn.dataset.edit);
-          if (!s) return;
-          state.editingStockId = s.id;
-          document.getElementById('stockModalTitle').textContent = '編輯自選股（自動轉繁體中文）';
-          document.getElementById('modalStockCode').value = s.symbol;
-          document.getElementById('modalStockName').value = s.name;
-          document.getElementById('modalStockMarket').value = s.market;
-          document.getElementById('modalStockPrice').value = s.price;
-          document.getElementById('stockModal').classList.remove('hidden');
-        };
-      });
-      grid.querySelectorAll('[data-del]').forEach(btn => {
-        btn.onclick = () => {
-          if (state.stocks.length <= 1) return showToast('至少保留一檔自選股', true);
-          state.stocks = state.stocks.filter(x => x.id !== btn.dataset.del);
-          if (state.selectedStockId === btn.dataset.del) state.selectedStockId = state.stocks[0].id;
+      container.querySelectorAll('.watchlist-item').forEach(el => {
+        el.addEventListener('click', (e) => {
+          if (e.target.dataset.del || e.target.dataset.edit) return;
+          state.selectedId = el.dataset.id;
+          const stock = getSelectedStock();
+          if (stock) {
+            const s = getOrBuildSeries(stock, state.timeframe);
+            state.chartView.count = Math.min(s.length, 120);
+            state.chartView.startIdx = Math.max(0, s.length - state.chartView.count);
+          }
           saveWatchlist();
           renderSelectedStock();
           renderWatchlist();
           renderPriceChart();
-          showToast('已刪除自選股並更新儲存');
-        };
+        });
+      });
+
+      container.querySelectorAll('[data-edit]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const stock = state.watchlist.find(x => x.id === btn.dataset.edit);
+          if (!stock) return;
+          const newName = prompt('請輸入繁體中文名稱：', stock.name);
+          if (newName && newName.trim()) {
+            stock.name = normalizeTraditionalName(newName.trim());
+            ensureStockFundamentalInfo(stock);
+            saveWatchlist();
+            renderSelectedStock();
+            renderWatchlist();
+          }
+        });
+      });
+
+      container.querySelectorAll('[data-del]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (state.watchlist.length <= 1) {
+            showToast('最少需保留 1 檔自選股', 'error');
+            return;
+          }
+          state.watchlist = state.watchlist.filter(x => x.id !== btn.dataset.del);
+          if (state.selectedId === btn.dataset.del) state.selectedId = state.watchlist[0].id;
+          saveWatchlist();
+          renderSelectedStock();
+          renderWatchlist();
+          renderPriceChart();
+        });
       });
     }
 
-    function renderAuthHeader() {
-      const user = getCurrentUser();
-      const badge = document.getElementById('authUserBadge');
-      const adminBtn = document.getElementById('openAdminBtn');
-      const logoutBtn = document.getElementById('logoutBtn');
-      if (user) {
-        badge.classList.remove('hidden');
-        badge.classList.add('flex');
-        document.getElementById('authUserName').textContent = user.displayName;
-        document.getElementById('authUserRole').textContent = user.role;
-        logoutBtn.classList.remove('hidden');
-        if (user.role === 'SUPER_ADMIN') adminBtn.classList.remove('hidden');
-        else adminBtn.classList.add('hidden');
-      } else {
-        badge.classList.add('hidden');
-        badge.classList.remove('flex');
-        adminBtn.classList.add('hidden');
-        logoutBtn.classList.add('hidden');
-      }
-    }
+    function renderPriceChart() {
+      const canvas = document.getElementById('priceChart');
+      const stock = getSelectedStock();
+      if (!canvas || !stock) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
 
-    function renderAdminUsersTable() {
-      const tbody = document.getElementById('adminUsersTable');
-      if (!tbody) return;
-      tbody.innerHTML = state.auth.users.map(u => `
-        <tr>
-          <td class="px-3 py-2">
-            <div class="font-semibold text-white">${u.username}</div>
-            <div class="text-[10px] text-slate-400">${u.displayName}</div>
-          </td>
-          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded bg-sky-500/15 text-sky-300 text-[10px]">${u.role}</span></td>
-          <td class="px-3 py-2"><span class="px-2 py-0.5 rounded text-[10px] ${u.status === 'ACTIVE' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${u.status}</span></td>
-          <td class="px-3 py-2 font-mono text-slate-300">${u.watchlistQuota} / ${u.backtestUsed}/${u.backtestQuota}</td>
-          <td class="px-3 py-2 text-slate-400 text-[11px]">${u.lastLogin}</td>
-          <td class="px-3 py-2 text-right space-x-1">
-            <button data-toggle-usr="${u.id}" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 text-[10px]">${u.status === 'ACTIVE' ? '停用' : '啟用'}</button>
-          </td>
-        </tr>
-      `).join('');
-      tbody.querySelectorAll('[data-toggle-usr]').forEach(btn => {
-        btn.onclick = () => {
-          const u = state.auth.users.find(x => x.id === btn.dataset.toggleUsr);
-          if (!u || u.username === 'admin') return showToast('不可停用預設超級管理員', true);
-          u.status = u.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
-          saveAuthToStorage();
-          appendAuditLog({ actor: getCurrentUser()?.username || 'admin', action: 'USER_STATUS', target: u.username, status: 'SUCCESS', detail: `狀態變更為 ${u.status}` });
-          renderAdminUsersTable();
-        };
+      const w = rect.width;
+      const h = rect.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const series = getOrBuildSeries(stock, state.timeframe);
+      const count = Math.max(20, Math.min(series.length, state.chartView.count));
+      const startIdx = Math.max(0, Math.min(series.length - count, state.chartView.startIdx));
+      const slice = series.slice(startIdx, startIdx + count);
+
+      const pad = { top: 20, right: 64, bottom: 26, left: 12 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+      const volH = plotH * 0.2;
+      const priceH = plotH - volH - 12;
+
+      let minP = Infinity, maxP = -Infinity, maxV = 0;
+      for (const bar of slice) {
+        if (bar.low < minP) minP = bar.low;
+        if (bar.high > maxP) maxP = bar.high;
+        if (bar.volume > maxV) maxV = bar.volume;
+      }
+      const pSpan = Math.max(0.001, maxP - minP);
+      const yForPrice = p => pad.top + ((maxP - p) / pSpan) * priceH;
+
+      // Grid lines
+      ctx.strokeStyle = 'rgba(148,163,184,0.12)';
+      ctx.lineWidth = 1;
+      ctx.font = '11px monospace';
+      ctx.fillStyle = '#94a3b8';
+      for (let i = 0; i <= 4; i++) {
+        const y = pad.top + (priceH / 4) * i;
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(w - pad.right, y);
+        ctx.stroke();
+        const pv = maxP - (pSpan / 4) * i;
+        ctx.fillText(pv.toFixed(pv >= 100 ? 1 : 2), w - pad.right + 6, y + 4);
+      }
+
+      const stepX = plotW / slice.length;
+      const candleW = Math.max(2, stepX * 0.62);
+
+      slice.forEach((bar, i) => {
+        const x = pad.left + i * stepX + stepX / 2;
+        const isUp = bar.close >= bar.open;
+        const color = isUp ? '#10b981' : '#f43f5e';
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+
+        // Wick
+        ctx.beginPath();
+        ctx.moveTo(x, yForPrice(bar.high));
+        ctx.lineTo(x, yForPrice(bar.low));
+        ctx.stroke();
+
+        // Body
+        const yO = yForPrice(bar.open);
+        const yC = yForPrice(bar.close);
+        const bodyY = Math.min(yO, yC);
+        const bodyH = Math.max(1.5, Math.abs(yO - yC));
+        ctx.fillRect(x - candleW / 2, bodyY, candleW, bodyH);
+
+        // Volume bar
+        const vh = maxV > 0 ? (bar.volume / maxV) * volH : 0;
+        ctx.globalAlpha = 0.38;
+        ctx.fillRect(x - candleW / 2, h - pad.bottom - vh, candleW, vh);
+        ctx.globalAlpha = 1;
       });
-    }
 
-    function renderAuditLogs() {
-      const box = document.getElementById('auditLogsList');
-      if (!box) return;
-      if (!state.auth.auditLogs.length) {
-        box.innerHTML = '<div class="px-3 py-4 text-center text-slate-500">暫無審計日誌</div>';
-        return;
+      // Crosshair
+      if (state.chartView.hoverIdx >= 0 && state.chartView.hoverIdx < slice.length) {
+        const idx = state.chartView.hoverIdx;
+        const bar = slice[idx];
+        const x = pad.left + idx * stepX + stepX / 2;
+        ctx.strokeStyle = 'rgba(34,211,238,0.6)';
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(x, pad.top);
+        ctx.lineTo(x, h - pad.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const prevClose = idx > 0 ? slice[idx - 1].close : bar.open;
+        const pct = prevClose > 0 ? ((bar.close - prevClose) / prevClose) * 100 : 0;
+        const barEl = document.getElementById('crosshairBar');
+        if (barEl) {
+          barEl.innerHTML = `${bar.date} &nbsp; 開 <b class="text-white">${bar.open.toFixed(2)}</b> &nbsp; 高 <b class="text-white">${bar.high.toFixed(2)}</b> &nbsp; 低 <b class="text-white">${bar.low.toFixed(2)}</b> &nbsp; 收 <b class="text-white">${bar.close.toFixed(2)}</b> &nbsp; 升跌 <b class="${pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${pct >= 0 ? '+' : ''}${pct.toFixed(2)}%</b> &nbsp; 量 <b class="text-cyan-300">${bar.volume.toLocaleString('en-US')}</b>`;
+        }
       }
-      box.innerHTML = state.auth.auditLogs.map(log => `
-        <div class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-          <div>
-            <span class="font-mono text-slate-500 mr-2">${log.time}</span>
-            <span class="text-sky-300 font-semibold">${log.actor}</span>
-            <span class="mx-1 text-slate-500">·</span>
-            <span class="text-white">${log.action}</span>
-            <span class="text-slate-400 ml-1">(${log.target})</span>
-          </div>
-          <span class="px-1.5 py-0.5 rounded text-[10px] ${log.status === 'SUCCESS' ? 'bg-emerald-500/15 text-emerald-300' : 'bg-rose-500/15 text-rose-300'}">${log.status} · ${log.detail}</span>
-        </div>
-      `).join('');
     }
 
-    // =========================================================
-    // 7. 純真實實時行情連線（自動優選 / 騰訊財經 / Yahoo / Binance）
-    //    已移除本地微幅模擬跳動邏輯
-    // =========================================================
-    function setSourceBadge(text, ok = true) {
-      const badge = document.getElementById('dataSourceBadge');
-      if (!badge) return;
-      badge.textContent = text;
-      badge.className = ok
-        ? 'text-[11px] px-2.5 py-0.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-400'
-        : 'text-[11px] px-2.5 py-0.5 rounded-lg bg-amber-500/15 border border-amber-500/30 text-amber-300';
-    }
-
-    function applyLiveQuote(stock, price, changePct, sourceLabel) {
+    // ---- Pure Live Data Channels ----
+    function applyLiveQuote(stock, price, changePct, sourceLabel, remoteName = '') {
       if (!price || Number.isNaN(price) || price <= 0) return false;
       stock.price = price;
       if (typeof changePct === 'number' && !Number.isNaN(changePct)) {
         stock.changePct = Number(changePct.toFixed(2));
       }
-      const cacheKey = `${stock.id}_${state.timeframe}`;
-      if (state.seriesCache[cacheKey]) {
-        const last = state.seriesCache[cacheKey][state.seriesCache[cacheKey].length - 1];
+      if (remoteName) {
+        const cleanRemote = normalizeTraditionalName(remoteName.trim());
+        const isPlaceholder = !stock.name || stock.name.toUpperCase() === stock.symbol.toUpperCase();
+        if (cleanRemote && (isPlaceholder || /[\u4e00-\u9fa5]/.test(cleanRemote))) {
+          stock.name = cleanRemote;
+          ensureStockFundamentalInfo(stock);
+        }
+      }
+      const key = `${stock.id}_${state.timeframe}`;
+      if (state.seriesCache[key]) {
+        const last = state.seriesCache[key][state.seriesCache[key].length - 1];
         last.close = stock.price;
         last.high = Math.max(last.high, stock.price);
         last.low = Math.min(last.low, stock.price);
       }
+      document.getElementById('lastUpdatedText').textContent = `更新時間：${new Date().toLocaleTimeString('zh-Hant', { hour12: false })}（${sourceLabel}）`;
       setSourceBadge(`● LIVE · ${sourceLabel}`, true);
       saveWatchlist();
       renderSelectedStock();
@@ -1251,15 +996,12 @@
     }
 
     async function tryBinanceQuote(stock) {
-      const sym = stock.symbol.toUpperCase().endsWith('USDT')
-        ? stock.symbol.toUpperCase()
-        : `${stock.symbol.toUpperCase()}USDT`;
+      if (stock.market !== 'CRYPTO') throw new Error('非加密貨幣');
+      const sym = stock.symbol.toUpperCase().endsWith('USDT') ? stock.symbol.toUpperCase() : `${stock.symbol.toUpperCase()}USDT`;
       const res = await fetch(`https://api.binance.com/api/v3/ticker/24hr?symbol=${sym}`);
       if (!res.ok) throw new Error('Binance HTTP error');
       const data = await res.json();
-      const price = parseFloat(data.lastPrice);
-      const pct = parseFloat(data.priceChangePercent);
-      return applyLiveQuote(stock, price, pct, 'Binance 行情');
+      return applyLiveQuote(stock, parseFloat(data.lastPrice), parseFloat(data.priceChangePercent), 'Binance 行情');
     }
 
     async function tryTencentQuote(stock) {
@@ -1282,420 +1024,380 @@
       const match = text.match(/="([^"]+)"/);
       if (!match) throw new Error('Tencent parse error');
       const parts = match[1].split('~');
+      const remoteName = parts[1] || '';
       const price = parseFloat(parts[3]);
       const prevClose = parseFloat(parts[4]);
       const pct = prevClose > 0 ? ((price - prevClose) / prevClose) * 100 : 0;
-      return applyLiveQuote(stock, price, pct, '騰訊財經');
+      return applyLiveQuote(stock, price, pct, '騰訊財經', remoteName);
     }
 
     async function tryYahooQuote(stock) {
       let sym = stock.symbol.toUpperCase();
-      if (stock.market === 'HK' && !sym.endsWith('.HK')) {
-        sym = `${sym.padStart(4, '0')}.HK`;
-      } else if (stock.market === 'CN' && !sym.endsWith('.SS') && !sym.endsWith('.SZ')) {
-        sym = sym.startsWith('6') ? `${sym}.SS` : `${sym}.SZ`;
-      }
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=2d`;
-      const res = await fetch(url);
+      if (stock.market === 'HK' && !sym.endsWith('.HK')) sym = `${sym.padStart(4, '0')}.HK`;
+      if (stock.market === 'CN' && !sym.includes('.')) sym = sym.startsWith('6') ? `${sym}.SS` : `${sym}.SZ`;
+      const res = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${sym}?interval=1d&range=2d`);
       if (!res.ok) throw new Error('Yahoo HTTP error');
-      const json = await res.json();
-      const meta = json?.chart?.result?.[0]?.meta;
-      const price = parseFloat(meta?.regularMarketPrice);
-      const prev = parseFloat(meta?.chartPreviousClose || meta?.previousClose);
-      const pct = prev > 0 ? ((price - prev) / prev) * 100 : 0;
-      return applyLiveQuote(stock, price, pct, 'Yahoo 財經');
+      const data = await res.json();
+      const meta = data?.chart?.result?.[0]?.meta;
+      if (!meta || !meta.regularMarketPrice) throw new Error('Yahoo parse error');
+      const prev = meta.chartPreviousClose || meta.previousClose || meta.regularMarketPrice;
+      const pct = prev > 0 ? ((meta.regularMarketPrice - prev) / prev) * 100 : 0;
+      return applyLiveQuote(stock, meta.regularMarketPrice, pct, 'Yahoo 財經');
     }
 
     async function fetchLiveQuoteForSelected(manual = false) {
       const stock = getSelectedStock();
-      const ch = state.channel || 'AUTO';
-      const loaders = [];
-
-      if (ch === 'BINANCE') {
-        loaders.push(() => tryBinanceQuote(stock));
-      } else if (ch === 'TENCENT') {
-        loaders.push(() => tryTencentQuote(stock));
-      } else if (ch === 'YAHOO') {
-        loaders.push(() => tryYahooQuote(stock));
-      } else {
-        if (stock.market === 'CRYPTO') {
-          loaders.push(() => tryBinanceQuote(stock));
-        } else if (stock.market === 'HK' || stock.market === 'CN') {
-          loaders.push(() => tryTencentQuote(stock));
-          loaders.push(() => tryYahooQuote(stock));
+      if (!stock) return;
+      try {
+        if (state.channel === 'binance') {
+          await tryBinanceQuote(stock);
+        } else if (state.channel === 'tencent') {
+          await tryTencentQuote(stock);
+        } else if (state.channel === 'yahoo') {
+          await tryYahooQuote(stock);
         } else {
-          loaders.push(() => tryYahooQuote(stock));
-          loaders.push(() => tryTencentQuote(stock));
-        }
-      }
-
-      for (const fn of loaders) {
-        try {
-          const ok = await fn();
-          if (ok) {
-            if (manual) showToast(`已同步 ${stock.name} 最新實時報價`);
-            return true;
+          // auto
+          if (stock.market === 'CRYPTO') {
+            await tryBinanceQuote(stock);
+          } else {
+            try {
+              await tryTencentQuote(stock);
+            } catch {
+              await tryYahooQuote(stock);
+            }
           }
-        } catch (e) {}
+        }
+        if (manual) showToast(`已透過實時通道更新 ${stock.name} 行情`, 'success');
+      } catch (e) {
+        setSourceBadge('● 連線受限 · 可手動校準', false);
+        if (manual) showToast('瀏覽器 CORS 限制或通道暫時不可用，可點「校準現價」手動更新', 'error');
       }
+    }
 
-      setSourceBadge('● 連線受阻（請切換通道或手動校準現價）', false);
-      if (manual) {
-        showToast('真實行情介面連線失敗（可能受 CORS 限制），請切換通道或手動校準現價', true);
+    function startAutoSync() {
+      stopAutoSync();
+      if (!state.autoSync) return;
+      state.syncTimer = setInterval(() => fetchLiveQuoteForSelected(false), state.syncIntervalSec * 1000);
+    }
+
+    function stopAutoSync() {
+      if (state.syncTimer) clearInterval(state.syncTimer);
+      state.syncTimer = null;
+    }
+
+    // ---- Auth UI ----
+    function renderAuthHeader() {
+      const userBadge = document.getElementById('currentUserBadge');
+      const adminBtn = document.getElementById('openAdminBtn');
+      if (state.auth.currentUser) {
+        userBadge.textContent = `${state.auth.currentUser.displayName} (${state.auth.currentUser.role})`;
+        adminBtn.classList.toggle('hidden', state.auth.currentUser.role !== 'SUPER_ADMIN');
+      } else {
+        userBadge.textContent = '訪客模式';
+        adminBtn.classList.add('hidden');
       }
-      return false;
+    }
+
+    function renderAdminUsers() {
+      const el = document.getElementById('adminUsersList');
+      if (!el) return;
+      el.innerHTML = state.auth.users.map(u => `
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-950/70 px-3 py-2 text-xs">
+          <div>
+            <b class="text-white">${u.displayName}</b>
+            <span class="ml-1 font-mono text-slate-400">(${u.username})</span>
+            <span class="ml-2 rounded bg-purple-500/20 px-1.5 py-0.5 text-[10px] text-purple-200">${u.role}</span>
+          </div>
+          <span class="text-slate-400">最後登入：${u.lastLogin}</span>
+        </div>
+      `).join('');
+    }
+
+    function renderAuditLogs() {
+      const el = document.getElementById('auditLogsList');
+      if (!el) return;
+      el.innerHTML = state.auth.auditLogs.map(log => `
+        <div class="border-b border-slate-800/70 pb-1 text-slate-300">
+          <span class="text-slate-500">[${log.time}]</span>
+          <span class="text-cyan-300">${log.actor}</span> ·
+          <span class="${log.status === 'SUCCESS' ? 'text-emerald-400' : 'text-rose-400'}">${log.action}</span>
+          ${log.detail ? `<span class="text-slate-400"> — ${log.detail}</span>` : ''}
+        </div>
+      `).join('');
     }
 
     function bindEvents() {
-      // 搜尋加入
-      document.getElementById('searchAddBtn').onclick = () => {
-        const raw = document.getElementById('searchInput').value.trim();
-        if (!raw) return;
-        const code = raw.toUpperCase();
-        const found = state.stocks.find(s => s.symbol.toUpperCase() === code || s.name.includes(raw));
-        if (found) {
-          selectStock(found.id);
-          return showToast(`已切換至 ${found.name} (${found.symbol})`);
-        }
-        const market = /^\d{6}$/.test(code) ? 'CN' : /^\d{4,5}$/.test(code) ? 'HK' : code.endsWith('USDT') ? 'CRYPTO' : 'US';
-        const name = normalizeTraditionalName(raw);
-        const newStock = {
-          id: `stk-${Date.now()}`,
-          symbol: code,
-          name,
-          market,
-          price: market === 'CRYPTO' ? 120.5 : 25.4,
-          changePct: 0.45,
-        };
-        ensureStockFundamentalInfo(newStock);
-        state.stocks.unshift(newStock);
-        state.selectedStockId = newStock.id;
-        saveWatchlist();
-        resetChartView();
-        renderSelectedStock();
-        renderWatchlist();
-        renderPriceChart();
-        document.getElementById('searchInput').value = '';
-        showToast(`已新增 ${newStock.name} (${newStock.symbol}) 並自動保存`);
-      };
+      document.getElementById('refreshLiveBtn').addEventListener('click', () => fetchLiveQuoteForSelected(true));
 
-      document.getElementById('refreshQuoteBtn').onclick = () => {
-        fetchLiveQuoteForSelected(true);
-      };
-
-      const channelSelect = document.getElementById('channelSelect');
-      if (channelSelect) {
-        channelSelect.value = state.channel;
-        channelSelect.onchange = () => {
-          state.channel = channelSelect.value;
-          fetchLiveQuoteForSelected(true);
-        };
-      }
-
-      document.getElementById('toggleAutoSyncBtn').onclick = () => {
+      document.getElementById('toggleAutoSyncBtn').addEventListener('click', (e) => {
         state.autoSync = !state.autoSync;
-        const btn = document.getElementById('toggleAutoSyncBtn');
-        btn.textContent = state.autoSync ? '● LIVE 自動同步: 開啟 (5s)' : '○ LIVE 自動同步: 已暫停';
-        btn.className = state.autoSync
-          ? 'px-3 py-1.5 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-xs text-emerald-300 transition'
-          : 'px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-xs text-slate-400 transition';
-      };
-
-      // 成本分析
-      document.getElementById('analyzeCostBtn').onclick = () => {
-        const val = parseFloat(document.getElementById('costPriceInput').value);
-        const stock = getSelectedStock();
-        if (!val || val <= 0) return showToast('請輸入有效的成本價', true);
-        state.costPrices[stock.id] = val;
+        e.target.textContent = state.autoSync ? '● 自動同步: 開啟' : '○ 自動同步: 暫停';
         saveWatchlist();
-        updateCostAnalysisDisplay(stock, val);
-      };
-      document.getElementById('clearCostBtn').onclick = () => {
-        const stock = getSelectedStock();
-        delete state.costPrices[stock.id];
-        document.getElementById('costPriceInput').value = '';
-        saveWatchlist();
-        updateCostAnalysisDisplay(stock, null);
-      };
-
-      // 校準現價
-      document.getElementById('openCalibrateBtn').onclick = () => {
-        document.getElementById('calibrateInput').value = getSelectedStock().price.toFixed(2);
-        document.getElementById('calibrateModal').classList.remove('hidden');
-      };
-      document.getElementById('cancelCalibrateBtn').onclick = () => document.getElementById('calibrateModal').classList.add('hidden');
-      document.getElementById('confirmCalibrateBtn').onclick = () => {
-        const val = parseFloat(document.getElementById('calibrateInput').value);
-        if (!val || val <= 0) return showToast('請輸入有效價格', true);
-        const stock = getSelectedStock();
-        stock.price = val;
-        const cacheKey = `${stock.id}_${state.timeframe}`;
-        if (state.seriesCache[cacheKey]) {
-          state.seriesCache[cacheKey][state.seriesCache[cacheKey].length - 1].close = val;
-        }
-        saveWatchlist();
-        document.getElementById('calibrateModal').classList.add('hidden');
-        renderSelectedStock();
-        renderWatchlist();
-        renderPriceChart();
-        showToast(`已校準 ${stock.name} 現價為 ${formatPrice(stock, val)}`);
-      };
-
-      // 添加 / 編輯自選股彈窗
-      document.getElementById('openAddModalBtn').onclick = () => {
-        state.editingStockId = null;
-        document.getElementById('stockModalTitle').textContent = '添加自選股（自動轉繁體中文）';
-        document.getElementById('modalStockCode').value = '';
-        document.getElementById('modalStockName').value = '';
-        document.getElementById('modalStockPrice').value = '';
-        document.getElementById('stockModal').classList.remove('hidden');
-      };
-      document.getElementById('cancelStockModalBtn').onclick = () => document.getElementById('stockModal').classList.add('hidden');
-      document.getElementById('saveStockModalBtn').onclick = () => {
-        const code = document.getElementById('modalStockCode').value.trim().toUpperCase();
-        const rawName = document.getElementById('modalStockName').value.trim() || code;
-        const name = normalizeTraditionalName(rawName);
-        const market = document.getElementById('modalStockMarket').value;
-        const price = parseFloat(document.getElementById('modalStockPrice').value) || 20.0;
-        if (!code) return showToast('請輸入股票代碼', true);
-
-        if (state.editingStockId) {
-          const s = state.stocks.find(x => x.id === state.editingStockId);
-          if (s) {
-            s.symbol = code;
-            s.name = name;
-            s.market = market;
-            s.price = price;
-            ensureStockFundamentalInfo(s);
-          }
-          showToast(`已更新自選股 ${name}`);
-        } else {
-          const newStock = { id: `stk-${Date.now()}`, symbol: code, name, market, price, changePct: 0.0 };
-          ensureStockFundamentalInfo(newStock);
-          state.stocks.unshift(newStock);
-          state.selectedStockId = newStock.id;
-          showToast(`已新增自選股 ${name} 並保存`);
-        }
-        saveWatchlist();
-        document.getElementById('stockModal').classList.add('hidden');
-        renderSelectedStock();
-        renderWatchlist();
-        renderPriceChart();
-      };
-
-      // 圖表縮放與拖曳
-      document.getElementById('zoomInBtn').onclick = () => {
-        state.chartView.count = Math.max(20, Math.round(state.chartView.count * 0.78));
-        renderPriceChart();
-      };
-      document.getElementById('zoomOutBtn').onclick = () => {
-        const full = getOrBuildSeries(getSelectedStock(), state.timeframe);
-        state.chartView.count = Math.min(full.length, Math.round(state.chartView.count * 1.28));
-        renderPriceChart();
-      };
-      document.getElementById('zoomResetBtn').onclick = () => {
-        resetChartView();
-        renderPriceChart();
-      };
-
-      const canvas = document.getElementById('priceChart');
-      canvas.addEventListener('wheel', (e) => {
-        e.preventDefault();
-        const full = getOrBuildSeries(getSelectedStock(), state.timeframe);
-        const factor = e.deltaY < 0 ? 0.85 : 1.18;
-        state.chartView.count = Math.max(20, Math.min(full.length, Math.round(state.chartView.count * factor)));
-        renderPriceChart();
-      }, { passive: false });
-
-      canvas.addEventListener('pointerdown', (e) => {
-        state.chartView.isDragging = true;
-        state.chartView.dragStartX = e.clientX;
-        state.chartView.dragStartOffset = state.chartView.start;
+        if (state.autoSync) startAutoSync(); else stopAutoSync();
       });
-      window.addEventListener('pointerup', () => { state.chartView.isDragging = false; });
-      canvas.addEventListener('pointermove', (e) => {
-        const rect = canvas.getBoundingClientRect();
-        const x = e.clientX - rect.left;
-        const chartW = rect.width - 12 - 68;
-        if (state.chartView.isDragging) {
-          const dx = e.clientX - state.chartView.dragStartX;
-          const full = getOrBuildSeries(getSelectedStock(), state.timeframe);
-          const shift = Math.round((dx / Math.max(1, chartW)) * state.chartView.count);
-          state.chartView.start = Math.max(0, Math.min(full.length - state.chartView.count, state.chartView.dragStartOffset - shift));
-          renderPriceChart();
+
+      document.getElementById('syncIntervalSelect').value = String(state.syncIntervalSec);
+      document.getElementById('syncIntervalSelect').addEventListener('change', (e) => {
+        state.syncIntervalSec = Number(e.target.value) || 5;
+        saveWatchlist();
+        startAutoSync();
+      });
+
+      document.getElementById('channelSelect').value = state.channel;
+      document.getElementById('channelSelect').addEventListener('change', (e) => {
+        state.channel = e.target.value;
+        saveWatchlist();
+        fetchLiveQuoteForSelected(true);
+      });
+
+      // Calibrate Price
+      document.getElementById('openCalBtn').addEventListener('click', () => {
+        const box = document.getElementById('calBox');
+        box.classList.remove('hidden');
+        box.classList.add('flex');
+        const stock = getSelectedStock();
+        document.getElementById('calPriceInput').value = stock ? stock.price : '';
+      });
+      document.getElementById('cancelCalBtn').addEventListener('click', () => {
+        document.getElementById('calBox').classList.add('hidden');
+        document.getElementById('calBox').classList.remove('flex');
+      });
+      document.getElementById('confirmCalBtn').addEventListener('click', () => {
+        const val = parseFloat(document.getElementById('calPriceInput').value);
+        const stock = getSelectedStock();
+        if (!stock || !val || val <= 0) {
+          showToast('請輸入有效價格', 'error');
           return;
         }
-        const idx = Math.floor(((x - 12) / Math.max(1, chartW)) * state.chartView.count);
-        state.chartView.hoverIdx = Math.max(0, Math.min(state.chartView.count - 1, idx));
+        applyLiveQuote(stock, val, stock.changePct, '手動校準');
+        document.getElementById('calBox').classList.add('hidden');
+        document.getElementById('calBox').classList.remove('flex');
+        showToast(`已手動校準 ${stock.name} 現價`, 'success');
+      });
+
+      // Cost Basis
+      document.getElementById('applyCostBtn').addEventListener('click', () => {
+        const stock = getSelectedStock();
+        if (!stock) return;
+        const val = parseFloat(document.getElementById('costInput').value);
+        if (val > 0) {
+          state.costBasis[stock.id] = val;
+          saveWatchlist();
+          renderSelectedStock();
+        }
+      });
+      document.getElementById('clearCostBtn').addEventListener('click', () => {
+        const stock = getSelectedStock();
+        if (!stock) return;
+        delete state.costBasis[stock.id];
+        saveWatchlist();
+        renderSelectedStock();
+      });
+
+      // Search / Add Stock
+      document.getElementById('searchAddBtn').addEventListener('click', () => {
+        const raw = document.getElementById('searchInput').value.trim();
+        if (!raw) return;
+        const upper = raw.toUpperCase();
+        let market = 'US';
+        let symbol = upper;
+        if (upper.endsWith('USDT') || upper === 'BTC' || upper === 'ETH' || upper === 'SOL') {
+          market = 'CRYPTO';
+          symbol = upper.endsWith('USDT') ? upper : `${upper}USDT`;
+        } else if (/^\d{6}$/.test(raw)) {
+          market = 'CN';
+        } else if (/^\d{4,5}$/.test(raw)) {
+          market = 'HK';
+          symbol = raw.padStart(4, '0');
+        }
+        const existing = state.watchlist.find(s => s.symbol.toUpperCase() === symbol.toUpperCase() && s.market === market);
+        if (existing) {
+          state.selectedId = existing.id;
+        } else {
+          const newStock = {
+            id: `${market.toLowerCase()}-${symbol.toLowerCase()}-${Date.now()}`,
+            symbol,
+            name: normalizeTraditionalName(raw),
+            market,
+            price: market === 'CRYPTO' ? 100 : 20,
+            changePct: 0
+          };
+          ensureStockFundamentalInfo(newStock);
+          state.watchlist.unshift(newStock);
+          state.selectedId = newStock.id;
+        }
+        document.getElementById('searchInput').value = '';
+        saveWatchlist();
+        renderSelectedStock();
+        renderWatchlist();
+        renderPriceChart();
+        fetchLiveQuoteForSelected(true);
+      });
+
+      // Chart Zoom & Pan
+      document.getElementById('zoomInBtn').addEventListener('click', () => {
+        state.chartView.count = Math.max(20, Math.round(state.chartView.count * 0.75));
+        renderPriceChart();
+      });
+      document.getElementById('zoomOutBtn').addEventListener('click', () => {
+        const stock = getSelectedStock();
+        if (!stock) return;
+        const len = getOrBuildSeries(stock, state.timeframe).length;
+        state.chartView.count = Math.min(len, Math.round(state.chartView.count * 1.35));
+        renderPriceChart();
+      });
+      document.getElementById('zoomResetBtn').addEventListener('click', () => {
+        const stock = getSelectedStock();
+        if (!stock) return;
+        const len = getOrBuildSeries(stock, state.timeframe).length;
+        state.chartView.count = Math.min(len, 120);
+        state.chartView.startIdx = Math.max(0, len - state.chartView.count);
         renderPriceChart();
       });
 
-      // 登入 / 改密碼彈窗
-      document.getElementById('openLoginBtn').onclick = () => document.getElementById('loginModal').classList.remove('hidden');
-      document.getElementById('closeLoginModalBtn').onclick = () => document.getElementById('loginModal').classList.add('hidden');
-      document.getElementById('tabLoginBtn').onclick = () => {
-        document.getElementById('loginFormPane').classList.remove('hidden');
-        document.getElementById('changePwdPane').classList.add('hidden');
-        document.getElementById('tabLoginBtn').classList.add('btn-active');
-        document.getElementById('tabChangePwdBtn').classList.remove('btn-active');
-      };
-      document.getElementById('tabChangePwdBtn').onclick = () => {
-        document.getElementById('loginFormPane').classList.add('hidden');
-        document.getElementById('changePwdPane').classList.remove('hidden');
-        document.getElementById('tabChangePwdBtn').classList.add('btn-active');
-        document.getElementById('tabLoginBtn').classList.remove('btn-active');
-      };
+      const canvas = document.getElementById('priceChart');
+      canvas.addEventListener('mousemove', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const plotW = rect.width - 76;
+        const idx = Math.floor(((x - 12) / plotW) * state.chartView.count);
+        if (state.chartView.isDragging) {
+          const dx = e.clientX - state.chartView.dragStartX;
+          const shift = Math.round((dx / plotW) * state.chartView.count);
+          state.chartView.startIdx = Math.max(0, state.chartView.dragStartIdx - shift);
+        }
+        state.chartView.hoverIdx = idx;
+        renderPriceChart();
+      });
+      canvas.addEventListener('mousedown', (e) => {
+        state.chartView.isDragging = true;
+        state.chartView.dragStartX = e.clientX;
+        state.chartView.dragStartIdx = state.chartView.startIdx;
+      });
+      window.addEventListener('mouseup', () => { state.chartView.isDragging = false; });
+      window.addEventListener('resize', () => renderPriceChart());
 
-      document.getElementById('submitLoginBtn').onclick = async () => {
-        const username = document.getElementById('loginUsername').value.trim();
-        const password = document.getElementById('loginPassword').value;
-        const user = state.auth.users.find(u => u.username === username);
+      // Auth Modal
+      const authModal = document.getElementById('authModal');
+      document.getElementById('openAuthBtn').addEventListener('click', () => {
+        authModal.classList.remove('hidden');
+        authModal.classList.add('flex');
+      });
+      document.getElementById('closeAuthBtn').addEventListener('click', () => {
+        authModal.classList.add('hidden');
+        authModal.classList.remove('flex');
+      });
+      document.getElementById('tabLoginBtn').addEventListener('click', () => {
+        document.getElementById('loginFormWrap').classList.remove('hidden');
+        document.getElementById('chgPwdFormWrap').classList.add('hidden');
+        document.getElementById('tabLoginBtn').className = 'rounded-lg bg-slate-800 py-2 text-xs font-semibold text-white';
+        document.getElementById('tabChgPwdBtn').className = 'rounded-lg py-2 text-xs font-semibold text-slate-400 hover:text-white';
+      });
+      document.getElementById('tabChgPwdBtn').addEventListener('click', () => {
+        document.getElementById('loginFormWrap').classList.add('hidden');
+        document.getElementById('chgPwdFormWrap').classList.remove('hidden');
+        document.getElementById('tabChgPwdBtn').className = 'rounded-lg bg-slate-800 py-2 text-xs font-semibold text-white';
+        document.getElementById('tabLoginBtn').className = 'rounded-lg py-2 text-xs font-semibold text-slate-400 hover:text-white';
+      });
+
+      document.getElementById('submitLoginBtn').addEventListener('click', async () => {
+        await seedDefaultAuthUsers();
+        const u = document.getElementById('loginUsername').value.trim();
+        const p = document.getElementById('loginPassword').value;
+        const fb = document.getElementById('loginFeedback');
+        const user = state.auth.users.find(x => x.username === u);
         if (!user) {
-          appendAuditLog({ actor: username || '未知', action: 'LOGIN', target: username, status: 'FAIL', detail: '帳號不存在' });
-          return showToast('帳號或密碼錯誤', true);
+          fb.textContent = '找不到此帳號';
+          fb.className = 'rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200';
+          return;
         }
-        if (user.status !== 'ACTIVE') {
-          return showToast('此帳號已被停用', true);
-        }
-        const hash = await hashPasswordWithSalt(password, user.salt);
-        if (hash !== user.passwordHash) {
-          appendAuditLog({ actor: username, action: 'LOGIN', target: username, status: 'FAIL', detail: '密碼驗證失敗' });
-          return showToast('帳號或密碼錯誤', true);
+        const h = await hashPasswordWithSalt(p, user.salt);
+        if (h !== user.passwordHash) {
+          fb.textContent = '密碼錯誤';
+          fb.className = 'rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200';
+          appendAuditLog({ actor: u, action: 'LOGIN_FAIL', status: 'FAIL', detail: '密碼錯誤' });
+          return;
         }
         user.lastLogin = new Date().toLocaleString('zh-Hant', { hour12: false });
-        state.auth.currentUserId = user.id;
-        saveAuthToStorage();
-        appendAuditLog({ actor: user.username, action: 'LOGIN', target: user.role, status: 'SUCCESS', detail: '登入成功' });
-        renderAuthHeader();
-        document.getElementById('loginModal').classList.add('hidden');
-        showToast(`歡迎回來，${user.displayName}`);
-      };
-
-      document.getElementById('logoutBtn').onclick = () => {
-        const user = getCurrentUser();
-        if (user) appendAuditLog({ actor: user.username, action: 'LOGOUT', target: user.username, status: 'SUCCESS', detail: '主動登出' });
-        state.auth.currentUserId = null;
+        state.auth.currentUser = user;
         saveAuthToStorage();
         renderAuthHeader();
-        showToast('已登出系統');
-      };
+        appendAuditLog({ actor: u, action: 'LOGIN_SUCCESS', status: 'SUCCESS', detail: '登入系統' });
+        fb.textContent = `歡迎回來，${user.displayName}`;
+        fb.className = 'rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200';
+        setTimeout(() => { authModal.classList.add('hidden'); authModal.classList.remove('flex'); }, 700);
+      });
 
-      document.getElementById('submitChgPwdBtn').onclick = async () => {
+      document.getElementById('submitChgPwdBtn').addEventListener('click', async () => {
         const fb = document.getElementById('chgPwdFeedback');
-        const showFb = (msg, isError = false) => {
-          if (fb) {
-            fb.textContent = msg;
-            fb.className = `px-3 py-2 rounded-lg text-[11px] font-medium border ${
-              isError ? 'bg-rose-950/70 border-rose-500/50 text-rose-300' : 'bg-emerald-950/70 border-emerald-500/50 text-emerald-300'
-            }`;
-            fb.classList.remove('hidden');
-          }
-          showToast(msg, isError);
-        };
-
         try {
-          if (!state.auth.users.length) {
-            await seedDefaultAuthUsers();
-          }
-          const cur = getCurrentUser();
-          const username = document.getElementById('chgPwdUser').value.trim() || (cur ? cur.username : '');
+          await seedDefaultAuthUsers();
+          const inputUser = document.getElementById('chgPwdUsername').value.trim();
+          const targetUsername = inputUser || state.auth.currentUser?.username || 'admin';
           const oldPwd = document.getElementById('chgPwdOld').value;
           const newPwd = document.getElementById('chgPwdNew').value;
-
-          if (!username) return showFb('請輸入帳號（例如 admin）', true);
-          if (!oldPwd) return showFb('請輸入目前密碼', true);
-          if (newPwd.length < 6) return showFb('新密碼至少需要 6 碼', true);
-
-          const user = state.auth.users.find(u => u.username === username);
-          if (!user) return showFb(`找不到帳號「${username}」`, true);
-
+          if (!newPwd || newPwd.length < 6) {
+            fb.textContent = '新密碼長度至少需要 6 碼';
+            fb.className = 'rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200';
+            return;
+          }
+          const user = state.auth.users.find(x => x.username === targetUsername);
+          if (!user) {
+            fb.textContent = `找不到帳號：${targetUsername}`;
+            fb.className = 'rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200';
+            return;
+          }
           const oldHash = await hashPasswordWithSalt(oldPwd, user.salt);
           if (oldHash !== user.passwordHash) {
-            return showFb('目前密碼不正確，請重新確認', true);
+            fb.textContent = '目前密碼不正確，請重新輸入';
+            fb.className = 'rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200';
+            return;
           }
-
-          const newSalt = Math.random().toString(16).slice(2) + Date.now().toString(16);
-          user.salt = newSalt;
-          user.passwordHash = await hashPasswordWithSalt(newPwd, newSalt);
+          user.passwordHash = await hashPasswordWithSalt(newPwd, user.salt);
           saveAuthToStorage();
-          appendAuditLog({
-            actor: user.username,
-            action: 'PASSWORD_CHANGE',
-            target: user.username,
-            status: 'SUCCESS',
-            detail: '已更新 SHA-256 加鹽密碼哈希並保存至瀏覽器'
-          });
+          appendAuditLog({ actor: targetUsername, action: 'PWD_CHANGE', status: 'SUCCESS', detail: '已更新 SHA-256 加鹽密碼並寫入 localStorage' });
+          fb.textContent = `✓ ${targetUsername} 密碼已成功更新並永久儲存！`;
+          fb.className = 'rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200';
           document.getElementById('chgPwdOld').value = '';
           document.getElementById('chgPwdNew').value = '';
-          showFb('密碼更改成功！已永久保存於瀏覽器 localStorage', false);
         } catch (err) {
-          showFb(`更改失敗：${err && err.message ? err.message : '未知錯誤'}`, true);
+          fb.textContent = `更改失敗：${err.message}`;
+          fb.className = 'rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200';
         }
-      };
+      });
 
-      // 管理員視窗
-      document.getElementById('openAdminBtn').onclick = () => {
-        renderAdminUsersTable();
+      // Admin Modal
+      const adminModal = document.getElementById('adminModal');
+      document.getElementById('openAdminBtn').addEventListener('click', () => {
+        renderAdminUsers();
         renderAuditLogs();
-        document.getElementById('adminModal').classList.remove('hidden');
-      };
-      document.getElementById('closeAdminModalBtn').onclick = () => document.getElementById('adminModal').classList.add('hidden');
-
-      document.getElementById('addNewUserBtn').onclick = async () => {
-        const cur = getCurrentUser();
-        if (!cur || cur.role !== 'SUPER_ADMIN') return showToast('僅超級管理員可新增用戶', true);
-        const username = document.getElementById('newUsrName').value.trim();
-        const displayName = document.getElementById('newUsrDisplay').value.trim() || username;
-        const pwd = document.getElementById('newUsrPwd').value;
-        const role = document.getElementById('newUsrRole').value;
-        if (!username || pwd.length < 6) return showToast('請輸入帳號及至少 6 碼密碼', true);
-        if (state.auth.users.some(u => u.username === username)) return showToast('帳號已存在', true);
-
-        const salt = Math.random().toString(16).slice(2) + Date.now().toString(16);
-        const passwordHash = await hashPasswordWithSalt(pwd, salt);
-        state.auth.users.push({
-          id: `usr-${Date.now()}`, username, displayName, role, status: 'ACTIVE',
-          failedAttempts: 0, watchlistQuota: role === 'ANALYST' ? 30 : 10,
-          backtestQuota: role === 'ANALYST' ? 50 : 10, backtestUsed: 0,
-          lastLogin: '尚未登入', salt, passwordHash,
-        });
-        saveAuthToStorage();
-        appendAuditLog({ actor: cur.username, action: 'USER_CREATE', target: username, status: 'SUCCESS', detail: `建立角色 ${role}` });
-        renderAdminUsersTable();
-        document.getElementById('newUsrName').value = '';
-        document.getElementById('newUsrDisplay').value = '';
-        document.getElementById('newUsrPwd').value = '';
-        showToast(`已新增用戶 ${username}`);
-      };
-
-      document.getElementById('clearAuditLogsBtn').onclick = () => {
-        state.auth.auditLogs = [];
-        saveAuthToStorage();
-        renderAuditLogs();
-      };
-
-      window.addEventListener('resize', () => renderPriceChart());
+        adminModal.classList.remove('hidden');
+        adminModal.classList.add('flex');
+      });
+      document.getElementById('closeAdminBtn').addEventListener('click', () => {
+        adminModal.classList.add('hidden');
+        adminModal.classList.remove('flex');
+      });
     }
 
-    // =========================================================
-    // 8. 啟動初始化
-    // =========================================================
     document.addEventListener('DOMContentLoaded', async () => {
       loadWatchlist();
       await seedDefaultAuthUsers();
-      resetChartView();
-      renderAuthHeader();
+      bindEvents();
       renderMarketTabs();
       renderTimeframeTabs();
+      renderAuthHeader();
       renderSelectedStock();
       renderWatchlist();
+      const stock = getSelectedStock();
+      if (stock) {
+        const len = getOrBuildSeries(stock, state.timeframe).length;
+        state.chartView.count = Math.min(len, 120);
+        state.chartView.startIdx = Math.max(0, len - state.chartView.count);
+      }
       renderPriceChart();
-      bindEvents();
       fetchLiveQuoteForSelected(false);
-
-      setInterval(() => {
-        if (state.autoSync) fetchLiveQuoteForSelected(false);
-      }, 5000);
+      startAutoSync();
     });
   </script>
 </body>
